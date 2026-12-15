@@ -1,0 +1,942 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>ART YASSINE</title>
+<style>
+html,body{margin:0;height:100%;background:#05060D;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#EEF0FA}
+#stage{position:absolute;left:50%;top:50%;width:390px;height:844px;transform-origin:50% 50%;overflow:hidden;background:#05060D}
+.abs{position:absolute}
+.title{font-family:"Space Grotesk",system-ui,sans-serif}
+button{font-family:inherit;-webkit-tap-highlight-color:transparent}
+@keyframes ring-open{from{transform:scale(.2);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes opt-pop{from{transform:scale(0);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes ping{from{transform:scale(.4);opacity:.9}to{transform:scale(2.2);opacity:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div id="stage">
+<canvas id="main" class="abs" style="left:0;top:0;width:390px;height:844px;pointer-events:none"></canvas>
+<button id="layer" aria-label="Touch anywhere to place a feeling" class="abs" style="left:0;top:120px;width:390px;height:604px;background:transparent;border:0;padding:0;outline:none"></button>
+<div id="ui"></div>
+</div>
+<script>
+class DCLogic {
+  constructor(props) { this.props = props || {}; this.state = {}; }
+  setState(s) { Object.assign(this.state, s); if (window.__render) window.__render(); }
+}
+class Component extends DCLogic {
+  feelings() {
+    const N = { D2: 73.42, D3: 146.83, Fs3: 185, A3: 220, D4: 293.66, E4: 329.63, F4: 349.23, Fs4: 369.99, A4: 440, B4: 493.88, D5: 587.33, E5: 659.25, F5: 698.46, Fs5: 739.99, G5: 783.99, A5: 880, B5: 987.77, D6: 1174.66, E6: 1318.51, A6: 1760 };
+    return [
+      { id: 'joy', name: 'Joy', color: '#FFD23F', c2: '#FF9F1C', arch: 'seed', sp: 1, form: 'Golden star seed', motion: 'Light streams out of it', sound: 'Rising bells', s: [['bell', N.D5, 0, 1.8, 0.12], ['bell', N.Fs5, 0.08, 1.8, 0.11], ['bell', N.A5, 0.16, 1.8, 0.1], ['bell', N.D6, 0.24, 2.2, 0.09]] },
+      { id: 'love', name: 'Love', color: '#FF5FA2', c2: '#FFB3D1', arch: 'binary', sp: 1, form: 'Bound twin stars', motion: 'Share one looping orbit', sound: 'Warm chord, heartbeat', s: [['pad', N.D4, 0, 2.6, 0.09], ['pad', N.Fs4, 0, 2.6, 0.07], ['pad', N.A4, 0.05, 2.6, 0.05], ['sub', N.D2, 0, 0.45, 0.4], ['sub', N.D2, 0.3, 0.45, 0.28]] },
+      { id: 'calm', name: 'Calm', color: '#4FC3F7', c2: '#B8F0FF', arch: 'jelly', sp: 1, form: 'Space jellyfish', motion: 'Floats, tentacles sway', sound: 'Slow airy pad', s: [['pad', N.A3, 0, 3.2, 0.1], ['pad', N.E4, 0.15, 3.2, 0.07], ['shimmer', N.A5, 0.4, 2.6, 0.02]] },
+      { id: 'gratitude', name: 'Gratitude', color: '#FFB86B', c2: '#FFE7C2', arch: 'bloom', sp: 1, form: 'Flower of light', motion: 'Petals open and turn', sound: 'Gentle opening bells', s: [['bell', N.D4, 0, 2.4, 0.13], ['bell', N.A4, 0.2, 2.4, 0.11], ['bell', N.Fs5, 0.4, 2.6, 0.08]] },
+      { id: 'hope', name: 'Hope', color: '#8EF0B0', c2: '#EFFFE6', arch: 'sprout', sp: 1, form: 'Light tendril', motion: 'Uncurls, light rises', sound: 'Climbing notes', s: [['pluck', N.A4, 0, 1.2, 0.12], ['pluck', N.B4, 0.13, 1.2, 0.12], ['pluck', N.D5, 0.26, 1.3, 0.12], ['pluck', N.E5, 0.39, 1.4, 0.11], ['bell', N.A5, 0.55, 2, 0.06]] },
+      { id: 'wonder', name: 'Wonder', color: '#B794FF', c2: '#6FE3FF', arch: 'spiral', sp: 1, form: 'Little nebula', motion: 'Spiral arms slowly turn', sound: 'Shimmering sparkle', s: [['pad', N.D4, 0, 2.8, 0.05], ['shimmer', N.D6, 0, 2.6, 0.03], ['shimmer', N.A6, 0.25, 2.4, 0.022], ['bell', N.E6, 0.45, 2.8, 0.04]] },
+      { id: 'pride', name: 'Pride', color: '#FF8A3D', c2: '#FFD23F', arch: 'ring', sp: 1.4, form: 'Pulsar planet', motion: 'Sweeps beams of light', sound: 'Deep bell chord', s: [['sub', N.D3, 0, 1.4, 0.22], ['bell', N.D4, 0, 2.2, 0.12], ['bell', N.A4, 0.02, 2.2, 0.1], ['bell', N.D5, 0.14, 2.4, 0.09]] },
+      { id: 'excitement', name: 'Excitement', color: '#B6FF3B', c2: '#FFFFFF', arch: 'comet', sp: 1, form: 'Comet', motion: 'Races in fast loops', sound: 'Quick bright run', s: [['pluck', N.D5, 0, 0.7, 0.1], ['pluck', N.E5, 0.05, 0.7, 0.1], ['pluck', N.Fs5, 0.1, 0.7, 0.1], ['pluck', N.A5, 0.15, 0.7, 0.1], ['pluck', N.B5, 0.2, 0.7, 0.09], ['bell', N.D6, 0.26, 1.4, 0.07]] },
+      { id: 'sadness', name: 'Sadness', color: '#6F7FE0', c2: '#C2CBFF', arch: 'rain', sp: 1, form: 'Melting moon', motion: 'Light strands hang', sound: 'Soft falling chords', s: [['pad', N.F4, 0, 2.6, 0.07], ['pad', N.A3, 0, 2.6, 0.06], ['pad', N.D4, 0.6, 2.8, 0.07], ['bell', N.A3, 1, 2.4, 0.05]] },
+      { id: 'loneliness', name: 'Loneliness', color: '#7FA8D9', c2: '#E2ECFF', arch: 'lonely', sp: 1, form: 'Far small star', motion: 'A faint ring, far away', sound: 'One distant bell', s: [['bell', N.B4, 0, 3.6, 0.1], ['bell', N.B5, 1.3, 3, 0.025]] },
+      { id: 'anger', name: 'Anger', color: '#FF4B2B', c2: '#FFB02E', arch: 'flare', sp: 1, form: 'Burning star', motion: 'Throws out flares', sound: 'Deep rumble', s: [['sub', N.D2, 0, 1.6, 0.4], ['noise', 140, 0, 1.3, 0.3], ['pad', N.D3, 0, 1.8, 0.06], ['pad', 207.65, 0.1, 1.8, 0.035]] },
+      { id: 'fear', name: 'Fear', color: '#C49BFF', c2: '#FFFFFF', arch: 'spore', sp: 1, form: 'Trembling spore', motion: 'Its light shivers', sound: 'Cold trembling shimmer', s: [['shimmer', N.Fs5, 0, 1.8, 0.03], ['shimmer', N.G5, 0.05, 1.8, 0.025], ['pluck', N.E6, 0.35, 0.5, 0.035], ['pluck', N.E6, 0.6, 0.5, 0.025]] },
+      { id: 'anxiety', name: 'Anxiety', color: '#3DDBD9', c2: '#F2F27A', arch: 'knot', sp: 1, form: 'Tangled knot', motion: 'Lines loop and twist', sound: 'Restless ticking', s: [['pluck', N.E5, 0, 0.35, 0.07], ['pluck', N.F5, 0.11, 0.35, 0.06], ['pluck', N.E5, 0.22, 0.35, 0.07], ['pluck', N.F5, 0.33, 0.35, 0.06], ['pluck', N.E5, 0.44, 0.5, 0.06]] },
+      { id: 'tired', name: 'Tired', color: '#A3ACBF', c2: '#5F6880', arch: 'ring', sp: 0.35, form: 'Dusty planet', motion: 'A slow, dim ring', sound: 'Sinking sigh', s: [['noise', 500, 0, 2.2, 0.06], ['pad', N.A3, 0, 1.8, 0.08], ['pad', N.Fs3, 0.9, 2.6, 0.08]] },
+      { id: 'confusion', name: 'Confusion', color: '#FF7AD9', c2: '#5CE1FF', arch: 'chaos', sp: 1, form: 'Swirling cloud', motion: 'Colors drift every way', sound: 'Scattered bells', s: [['bell', N.E5, 0, 1.4, 0.07], ['bell', N.B4, 0.13, 1.4, 0.07], ['bell', N.Fs5, 0.21, 1.4, 0.06], ['bell', N.A4, 0.37, 1.4, 0.07], ['bell', N.D6, 0.44, 1.6, 0.05]] },
+      { id: 'nostalgia', name: 'Nostalgia', color: '#E8A87C', c2: '#F6D7B0', arch: 'ember', sp: 0.45, form: 'Embers and echoes', motion: 'Rises, echoes ripple', sound: 'Music-box melody', s: [['pad', N.D4, 0, 3, 0.04], ['pluck', N.B5, 0, 1.6, 0.09], ['pluck', N.A5, 0.32, 1.6, 0.09], ['pluck', N.Fs5, 0.64, 1.6, 0.09], ['pluck', N.D5, 0.96, 2, 0.09]] }
+    ];
+  }
+  audio() {
+    if (this.A) { if (this.A.ac.state === 'suspended') this.A.ac.resume(); return this.A; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    const ac = new AC();
+    const comp = ac.createDynamicsCompressor();
+    comp.threshold.value = -18; comp.ratio.value = 3;
+    comp.connect(ac.destination);
+    const master = ac.createGain(); master.gain.value = this.vol == null ? 0.8 : this.vol; master.connect(comp);
+    const rev = ac.createConvolver();
+    const len = Math.floor(ac.sampleRate * 3.4);
+    const ir = ac.createBuffer(2, len, ac.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.8);
+    }
+    rev.buffer = ir;
+    const wet = ac.createGain(); wet.gain.value = 0.6; rev.connect(wet); wet.connect(master);
+    const dry = ac.createGain(); dry.gain.value = 0.75; dry.connect(master);
+    const nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    const nd = nb.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    const amb = ac.createGain(); amb.gain.value = 0; amb.connect(master); const ambSend = ac.createGain(); ambSend.gain.value = 0.8; amb.connect(ambSend); ambSend.connect(rev);
+    this.A = { ac, dry, rev, noise: nb, master, amb, drones: {}, active: 0 };
+    return this.A;
+  }
+  voice(A, kind, f, t, dur, g) {
+    const ac = A.ac;
+    const amp = ac.createGain();
+    amp.gain.setValueAtTime(0.0001, t);
+    amp.connect(A.dry);
+    const send = ac.createGain(); send.gain.value = kind === 'sub' ? 0.15 : 0.9; amp.connect(send); send.connect(A.rev);
+    const end = t + dur + 0.1;
+    const osc = (type, freq, det) => { const o = ac.createOscillator(); o.type = type; o.frequency.value = freq; if (det) o.detune.value = det; o.start(t); o.stop(end); return o; };
+    if (kind === 'bell') {
+      const c = osc('sine', f); const m = osc('sine', f * 3.5); const mg = ac.createGain();
+      mg.gain.setValueAtTime(f * 2.2, t); mg.gain.exponentialRampToValueAtTime(1, t + dur * 0.5);
+      m.connect(mg); mg.connect(c.frequency); c.connect(amp);
+      const h = osc('sine', f * 2); const hg = ac.createGain(); hg.gain.value = 0.18; h.connect(hg); hg.connect(amp);
+      amp.gain.exponentialRampToValueAtTime(g, t + 0.006); amp.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    } else if (kind === 'pad') {
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.min(2400, f * 5); lp.Q.value = 0.4; lp.connect(amp);
+      [-8, 0, 8].forEach((d) => osc('triangle', f, d).connect(lp));
+      const a = Math.min(0.7, dur * 0.35);
+      amp.gain.linearRampToValueAtTime(g, t + a); amp.gain.setValueAtTime(g, t + dur * 0.55); amp.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    } else if (kind === 'pluck') {
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(5000, t); lp.frequency.exponentialRampToValueAtTime(700, t + 0.35); lp.connect(amp);
+      osc('triangle', f).connect(lp);
+      const s2 = osc('sine', f * 2); const sg = ac.createGain(); sg.gain.value = 0.3; s2.connect(sg); sg.connect(lp);
+      amp.gain.exponentialRampToValueAtTime(g, t + 0.004); amp.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    } else if (kind === 'sub') {
+      const o = osc('sine', f); o.frequency.setValueAtTime(f * 1.6, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.08); o.connect(amp);
+      amp.gain.exponentialRampToValueAtTime(g, t + 0.015); amp.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    } else if (kind === 'shimmer') {
+      const o = osc('sine', f); const lfo = osc('sine', 6.5); const lg = ac.createGain(); lg.gain.value = 0.5;
+      const tr = ac.createGain(); tr.gain.value = 0.5; lfo.connect(lg); lg.connect(tr.gain); o.connect(tr); tr.connect(amp);
+      amp.gain.linearRampToValueAtTime(g, t + 0.25); amp.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    } else if (kind === 'noise') {
+      const n = ac.createBufferSource(); n.buffer = A.noise; n.loop = true;
+      const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 0.8;
+      n.connect(bp); bp.connect(amp); n.start(t); n.stop(end);
+      amp.gain.linearRampToValueAtTime(g, t + dur * 0.3); amp.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    }
+  }
+  play(events) {
+    const A = this.audio(); if (!A) return;
+    const t0 = A.ac.currentTime + 0.03;
+    const now = A.ac.currentTime;
+    A.recent = (A.recent || []).filter((x) => now - x < 2.5);
+    const duck = 1 / (1 + A.recent.length * 0.35);
+    A.recent.push(now);
+    events.forEach((e) => this.voice(A, e[0], e[1], t0 + e[2], e[3], e[4] * duck));
+  }
+  setVolume(v) {
+    this.vol = v;
+    if (this.A) this.A.master.gain.setTargetAtTime(v, this.A.ac.currentTime, 0.08);
+  }
+  ambient(ids) {
+    const A = this.audio(); if (!A) return;
+    const ac = A.ac, now = ac.currentTime;
+    ids.forEach((id) => {
+      if (A.drones[id]) return;
+      const f = this.feelings().find((x) => x.id === id);
+      let root = f.s[0][1];
+      while (root > 300) root /= 2;
+      while (root < 110) root *= 2;
+      const g = ac.createGain(); g.gain.value = 0; g.connect(A.amb);
+      const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.connect(g);
+      [[root, -6], [root * 1.5, 5], [root * 2, 0]].forEach((p, i) => {
+        const o = ac.createOscillator(); o.type = i === 2 ? 'sine' : 'triangle'; o.frequency.value = p[0]; o.detune.value = p[1];
+        const og = ac.createGain(); og.gain.value = i === 2 ? 0.25 : 0.5; o.connect(og); og.connect(lp); o.start();
+      });
+      const lfo = ac.createOscillator(); lfo.frequency.value = 0.05 + Math.random() * 0.08;
+      const lg = ac.createGain(); lg.gain.value = 0.5; lfo.connect(lg); lg.connect(g.gain); lfo.start();
+      g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(0.5, now + 6);
+      A.drones[id] = g;
+    });
+    const n = Object.keys(A.drones).length;
+    A.amb.gain.setTargetAtTime(n ? 0.05 / Math.sqrt(n) : 0, now, 2);
+  }
+  rgba(hex, a) {
+    const n = parseInt(hex.slice(1), 16);
+    return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+  sprite(color) {
+    this._sp = this._sp || {};
+    if (this._sp[color]) return this._sp[color];
+    const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.12, this.rgba(color, 1));
+    gr.addColorStop(0.35, this.rgba(color, 0.4));
+    gr.addColorStop(1, this.rgba(color, 0));
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    this._sp[color] = c;
+    return c;
+  }
+  dot(ctx, color, x, y, size, a) {
+    if (a <= 0.01 || size <= 0.2) return;
+    if (size > 420) { a = a * 420 / size; size = 420; }
+    a = a * (this.fadeMul == null ? 1 : this.fadeMul);
+    if (a <= 0.01) return;
+    ctx.globalAlpha = Math.min(1, a);
+    ctx.drawImage(this.sprite(color), x - size / 2, y - size / 2, size, size);
+  }
+  h(i) { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }
+  creature(ctx, f, x, y, S, t, seed) {
+    const C = f.color, C2 = f.c2, W = '#FFFFFF', h = (i) => this.h(i + seed * 13.7), sp = f.sp || 1;
+    const TAU = Math.PI * 2;
+    S = S * (1 + 0.04 * Math.sin(t * 1.3 + seed));
+    this.dot(ctx, C, x, y, 110 * S, 0.22 + 0.06 * Math.sin(t * 1.5 + seed));
+    const a = f.arch;
+    if (a === 'seed') {
+      for (let k = 0; k < 14; k++) for (let j = 0; j < 5; j++) {
+        const life = (t * 0.35 + j / 5 + h(k) * 0.3) % 1;
+        const ang = k * TAU / 14 + t * 0.12;
+        const r = 10 * S + life * 40 * S;
+        this.dot(ctx, j % 2 ? C : C2, x + Math.cos(ang) * r, y + Math.sin(ang) * r, 7 * S * (1 - life * 0.6), 1 - life);
+      }
+      this.dot(ctx, C2, x, y, 52 * S, 0.9); this.dot(ctx, C, x, y, 30 * S, 1); this.dot(ctx, W, x, y - 2 * S, 14 * S, 1);
+    } else if (a === 'jelly') {
+      const p = 1 + 0.12 * Math.sin(t * 2.4 + seed);
+      for (let k = 0; k < 7; k++) for (let j = 1; j < 16; j++) {
+        const tx = (-18 + k * 6) * S * p;
+        const yy = y + 2 * S + j * 3.6 * S;
+        const xx = x + tx + Math.sin(t * 2 + j * 0.42 + k) * j * 0.45 * S;
+        this.dot(ctx, k % 3 === 0 ? C2 : C, xx, yy, 6 * S * (1 - j / 18), 0.9 - j / 18);
+      }
+      for (let i = 0; i <= 30; i++) {
+        const ang = Math.PI + (i / 30) * Math.PI;
+        this.dot(ctx, C, x + Math.cos(ang) * 24 * S * p, y + Math.sin(ang) * 18 * S / p, 10 * S, 0.75);
+      }
+      this.dot(ctx, C, x, y - 7 * S, 40 * S, 0.7); this.dot(ctx, C2, x, y - 9 * S, 20 * S, 0.9); this.dot(ctx, W, x, y - 10 * S, 9 * S, 0.9);
+    } else if (a === 'binary') {
+      const A = 34 * S;
+      const lem = (u) => { const q = 1 + Math.sin(u) * Math.sin(u); return [x + A * Math.cos(u) / q, y + A * Math.sin(u) * Math.cos(u) / q * 1.25]; };
+      const u0 = t * 0.9 + seed;
+      for (let i = 0; i < 70; i++) {
+        const p = lem(i / 70 * TAU);
+        this.dot(ctx, C, p[0], p[1], 3.5 * S, 0.22);
+      }
+      [0, Math.PI].forEach((off, side) => {
+        for (let j = 0; j < 26; j++) {
+          const p = lem(u0 + off - j * 0.07);
+          this.dot(ctx, j < 3 ? W : (j % 2 ? C : C2), p[0], p[1], (12 - j * 0.35) * S, 1 - j / 26);
+        }
+      });
+      const pa = lem(u0), pb = lem(u0 + Math.PI);
+      for (let i = 1; i < 14; i++) {
+        const q = i / 14, w = Math.sin(q * Math.PI) * 6 * S * Math.sin(t * 4 + i * 0.9);
+        const nx = -(pb[1] - pa[1]), ny = pb[0] - pa[0], nl = Math.max(1, Math.hypot(nx, ny));
+        this.dot(ctx, C2, pa[0] + (pb[0] - pa[0]) * q + nx / nl * w, pa[1] + (pb[1] - pa[1]) * q + ny / nl * w, 4 * S, 0.55);
+      }
+      const meet = Math.max(0, 1 - Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) / (30 * S));
+      this.dot(ctx, W, x, y, 46 * S * meet, 0.8 * meet);
+      [pa, pb].forEach((p) => { this.dot(ctx, C, p[0], p[1], 26 * S, 0.9); this.dot(ctx, W, p[0], p[1], 9 * S, 1); });
+    } else if (a === 'bloom') {
+      const rot = t * 0.25 + seed;
+      const open = 0.85 + 0.15 * Math.sin(t * 1.3 + seed);
+      for (let i = 0; i < 90; i++) {
+        const th = i / 90 * TAU;
+        const r = 34 * S * Math.pow(Math.abs(Math.cos(2.5 * th)), 0.55) * open;
+        this.dot(ctx, i % 3 ? C : C2, x + Math.cos(th + rot) * r, y + Math.sin(th + rot) * r, 7 * S, 0.65);
+      }
+      this.dot(ctx, C, x, y, 34 * S, 0.9); this.dot(ctx, W, x, y, 12 * S, 1);
+    } else if (a === 'sprout' || a === 'ember') {
+      const n = a === 'ember' ? 28 : 40;
+      for (let i = 0; i < n; i++) {
+        const life = (t * 0.55 * sp + h(i)) % 1;
+        const side = a === 'ember' ? (h(i + 9) - 0.5) * 34 * S : Math.sin(life * 6 + i) * 8 * S * (1 - life);
+        const yy = y + 12 * S - life * (a === 'ember' ? 50 : 46) * S;
+        this.dot(ctx, i % 4 ? C : C2, x + side + Math.sin(t * sp + i) * 3 * S, yy, (a === 'ember' ? 7 : 10) * S * (1 - life * 0.6), (1 - life) * (a === 'ember' ? 0.9 * (0.5 + 0.5 * Math.sin(t * 2 + i)) : 1));
+      }
+      if (a === 'sprout') {
+        const unc = 0.5 + 0.5 * Math.sin(t * 0.5 + seed);
+        for (let i = 0; i < 46; i++) {
+          const q = i / 46;
+          const curl = (1 - q) * 0 + q * q * (5.5 - unc * 3.5);
+          const rr = 10 * S * q * (1.4 - unc * 0.4);
+          const bx = x + Math.sin(t * 0.9 + q * 3) * 3 * S * q, by = y + 12 * S - q * 40 * S;
+          this.dot(ctx, i % 5 ? C : C2, bx + Math.cos(curl) * rr - rr, by + Math.sin(curl) * rr * 0.6, (6 - q * 3) * S, 0.9 - q * 0.3);
+        }
+      } else {
+        for (let k = 0; k < 3; k++) {
+          const life = (t * 0.12 + k / 3) % 1;
+          ctx.globalAlpha = 0.35 * (1 - life);
+          ctx.strokeStyle = C; ctx.lineWidth = Math.max(0.5, 1.4 * S);
+          ctx.beginPath(); ctx.arc(x, y + 6 * S, (8 + life * 42) * S, 0, TAU); ctx.stroke();
+        }
+      }
+      this.dot(ctx, C, x, y + 12 * S, 34 * S, 0.9); this.dot(ctx, W, x, y + 12 * S, 12 * S, 1);
+    } else if (a === 'spiral') {
+      for (let arm = 0; arm < 3; arm++) for (let j = 0; j < 26; j++) {
+        const th = j * 0.24 + arm * TAU / 3 + t * 0.45;
+        const r = 3 * S + j * 1.45 * S;
+        this.dot(ctx, (j + arm) % 3 ? C : C2, x + Math.cos(th) * r, y + Math.sin(th) * r * 0.75, 8 * S * (1 - j / 34), 0.85 - j / 40);
+      }
+      this.dot(ctx, C2, x, y, 30 * S, 0.8); this.dot(ctx, W, x, y, 12 * S, 1);
+    } else if (a === 'ring') {
+      const tilt = -0.32;
+      const ct = Math.cos(tilt), st = Math.sin(tilt);
+      const pts = [];
+      for (let i = 0; i < 46; i++) {
+        const th = i / 46 * TAU + t * 0.5 * sp;
+        const ex = Math.cos(th) * 40 * S, ey = Math.sin(th) * 10 * S;
+        pts.push([x + ex * ct - ey * st, y + ex * st + ey * ct, Math.sin(th), i]);
+      }
+      pts.filter((p) => p[2] < 0).forEach((p) => this.dot(ctx, p[3] % 3 ? C : C2, p[0], p[1], 6 * S, 0.7));
+      this.dot(ctx, C2, x, y, 44 * S, sp < 1 ? 0.6 : 0.9); this.dot(ctx, C, x, y, 30 * S, 0.9); this.dot(ctx, W, x - 4 * S, y - 4 * S, 10 * S, sp < 1 ? 0.5 : 1);
+      pts.filter((p) => p[2] >= 0).forEach((p) => this.dot(ctx, p[3] % 3 ? C : C2, p[0], p[1], 7 * S, 0.85));
+      if (sp > 1) {
+        const ja = -Math.PI / 2 + Math.sin(t * 0.6 + seed) * 0.5;
+        [0, Math.PI].forEach((o) => {
+          for (let j = 0; j < 14; j++) {
+            const life = (t * 1.1 + j / 14) % 1;
+            const rr = 14 * S + life * 34 * S;
+            const sp2 = (this.h(j + seed) - 0.5) * 0.18;
+            this.dot(ctx, j % 3 ? C2 : W, x + Math.cos(ja + o + sp2) * rr, y + Math.sin(ja + o + sp2) * rr, (7 - life * 4) * S, 1 - life);
+          }
+        });
+      } else {
+        for (let i = 0; i < 14; i++) {
+          const life = (t * 0.12 + this.h(i + seed)) % 1;
+          this.dot(ctx, C, x + (this.h(i + 3 + seed) - 0.5) * 50 * S, y + 6 * S + life * 34 * S, 4 * S, 0.5 * (1 - life));
+        }
+      }
+    } else if (a === 'comet') {
+      for (let j = 0; j < 30; j++) {
+        const th = t * 2.4 + seed - j * 0.085;
+        const r = 22 * S;
+        this.dot(ctx, j < 4 ? W : (j % 2 ? C : C2), x + Math.cos(th) * r, y + Math.sin(th) * r * 0.65, 14 * S * (1 - j / 32), 1 - j / 30);
+      }
+      for (let i = 0; i < 12; i++) {
+        const life = (t * 1.4 + this.h(i + seed)) % 1;
+        const th = t * 2.4 + seed - life * 1.2;
+        const hx = x + Math.cos(th) * 22 * S, hy = y + Math.sin(th) * 22 * S * 0.65;
+        const out = life * 16 * S, a2 = this.h(i + 9) * TAU;
+        this.dot(ctx, i % 2 ? W : C2, hx + Math.cos(a2) * out, hy + Math.sin(a2) * out, 4 * S, 1 - life);
+      }
+      this.dot(ctx, C, x, y, 16 * S, 0.5);
+    } else if (a === 'rain') {
+      const my = y - 8 * S;
+      for (let k = 0; k < 9; k++) {
+        const bx = x + (k - 4) * 4.2 * S;
+        const top = my + Math.sqrt(Math.max(0, 1 - Math.pow((k - 4) / 4.6, 2))) * 14 * S;
+        const len = (16 + this.h(k + seed) * 22) * S;
+        for (let j = 0; j < 9; j++) {
+          const q = (j / 9 + t * 0.12 + this.h(k) ) % 1;
+          this.dot(ctx, j % 3 ? C : C2, bx + Math.sin(t * 0.8 + k + q * 3) * 2.5 * S * q, top + q * len, 5 * S * (1 - q * 0.5), 0.8 * (1 - q));
+        }
+      }
+      this.dot(ctx, C, x, my, 44 * S, 0.7); this.dot(ctx, C2, x, my - 2 * S, 22 * S, 0.85); this.dot(ctx, W, x, my - 3 * S, 8 * S, 0.7);
+    } else if (a === 'lonely') {
+      for (let i = 0; i < 40; i++) {
+        const th = i / 40 * TAU + t * 0.08;
+        this.dot(ctx, C, x + Math.cos(th) * 42 * S, y + Math.sin(th) * 42 * S * 0.8, 4 * S, 0.22);
+      }
+      const far = t * 0.08 + seed;
+      this.dot(ctx, C2, x + Math.cos(far) * 42 * S, y + Math.sin(far) * 42 * S * 0.8, 9 * S, 0.8);
+      this.dot(ctx, C, x, y, 22 * S, 0.8 + 0.2 * Math.sin(t * 1.2)); this.dot(ctx, W, x, y, 8 * S, 1);
+    } else if (a === 'flare') {
+      const jx = Math.sin(t * 37) * 1.2 * S, jy = Math.cos(t * 41) * 1.2 * S;
+      for (let i = 0; i < 30; i++) {
+        const life = (t * 0.9 + h(i)) % 1;
+        const ang = h(i + 3) * TAU + Math.sin(t * 0.7 + i) * 0.2;
+        const r = 12 * S + life * 38 * S;
+        this.dot(ctx, life < 0.4 ? C2 : C, x + jx + Math.cos(ang) * r, y + jy + Math.sin(ang) * r, 13 * S * (1 - life), 1 - life);
+      }
+      this.dot(ctx, C, x + jx, y + jy, 48 * S, 0.95); this.dot(ctx, C2, x + jx, y + jy, 24 * S, 1); this.dot(ctx, W, x + jx, y + jy, 10 * S, 1);
+    } else if (a === 'spore') {
+      for (let i = 0; i < 44; i++) {
+        const ang = h(i) * TAU + t * 0.4;
+        const r = (12 * S + h(i + 7) * 22 * S) * (0.72 + 0.28 * Math.sin(t * 1.7 + seed)) + Math.sin(t * 9 + i * 3.1) * 2.5 * S;
+        this.dot(ctx, i % 4 ? C : C2, x + Math.cos(ang) * r, y + Math.sin(ang) * r, 5 * S, 0.3 + 0.7 * Math.abs(Math.sin(t * 7 + i)));
+      }
+      this.dot(ctx, C, x, y, 26 * S, 0.6 + 0.4 * Math.abs(Math.sin(t * 5))); this.dot(ctx, W, x, y, 9 * S, 1);
+    } else if (a === 'knot') {
+      for (let i = 0; i < 80; i++) {
+        const s = i / 80 * TAU + t * 0.7;
+        this.dot(ctx, i % 5 ? C : C2, x + Math.sin(3 * s) * 28 * S, y + Math.sin(2 * s + t * 0.4) * 22 * S, 6 * S, 0.7);
+      }
+      this.dot(ctx, C, x, y, 24 * S, 0.7); this.dot(ctx, W, x, y, 8 * S, 0.9);
+    } else if (a === 'chaos') {
+      const cs = [C, C2, '#FFD23F'];
+      for (let i = 0; i < 60; i++) {
+        const ang = h(i) * TAU + t * (0.3 + h(i + 2) * 0.9) * (i % 2 ? 1 : -1);
+        const r = 6 * S + h(i + 4) * 32 * S + Math.sin(t * 1.3 + i) * 5 * S;
+        this.dot(ctx, cs[i % 3], x + Math.cos(ang) * r, y + Math.sin(ang) * r, 8 * S, 0.65);
+      }
+      this.dot(ctx, W, x, y, 10 * S, 0.8);
+    }
+    ctx.globalAlpha = 1;
+  }
+  fitCanvas(cv, w, h) {
+    if (!cv) return null;
+    const dpr = this.lowRes ? 1 : Math.min(2, window.devicePixelRatio || 1);
+    if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return ctx;
+  }
+
+  constructor(props) {
+    super(props);
+    this.fs = this.feelings();
+    this.byId = {};
+    this.fs.forEach((f, i) => { f.idx = i; this.byId[f.id] = f; });
+    this.state = { count: 0, menu: null, hover: -1, zoom: null, vol: 0.8, muted: false, view: 'today', day: 5, hist: false };
+    this.trips = [12, 8, 6, 10, 7, 9, 12, 16, 6, 5, 8, 7, 10, 6, 9, 8];
+    this.sim = [];
+    this.buildDays();
+    this.loadToday();
+    this.computeConstellations();
+    this.state.count = this.sim.length;
+    this.menuCv = {};
+    this.menuRefs = {};
+    this.fs.forEach((f) => { this.menuRefs[f.id] = (el) => { this.menuCv[f.id] = el; }; });
+    this.mainRef = (el) => { this.cv = el; };
+    this.layerRef = (el) => { this.layer = el; };
+    let seed = 11;
+    const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+    this.stars = [];
+    for (let i = 0; i < 150; i++) this.stars.push({ x: rnd() * 390, y: rnd() * 844, s: rnd() < 0.12 ? 1.6 : 0.9, o: 0.15 + rnd() * 0.6, p: rnd() * 6, f: 0.5 + rnd() * 2 });
+    this.onMove = (e) => this.dragMove(e);
+    this.onUp = (e) => this.dragUp(e);
+  }
+  get CX() { return 195; }
+  get CY() { return 420; }
+  componentDidMount() {
+    window.addEventListener('pointermove', this.onMove);
+    window.addEventListener('pointerup', this.onUp);
+    this.last = performance.now() / 1000;
+    const loop = () => {
+      const t = performance.now() / 1000;
+      const dt = Math.min(0.05, t - this.last); this.last = t;
+      this.step(t, dt); if (this.state.view !== 'today') this.step(t, dt, this.pastSim(this.state.day)); this.draw(t);
+      this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+  componentWillUnmount() {
+    cancelAnimationFrame(this.raf);
+    window.removeEventListener('pointermove', this.onMove);
+    window.removeEventListener('pointerup', this.onUp);
+    clearInterval(this.tripTimer);
+  }
+  proj(px, py) {
+    const c = Math.cos(-0.24), s = Math.sin(-0.24), ey = py * 0.45;
+    return { x: this.CX + px * c - ey * s, y: this.CY + px * s + ey * c };
+  }
+  orbitR(f) { return 44 + f.idx * 7.4; }
+  orbitTh(f, k, n, t) {
+    const r = this.orbitR(f);
+    const w = (Math.PI * 2) / (14 + r / 5);
+    return f.idx * 2.39996 + t * w + (k * Math.PI * 2) / n;
+  }
+  layerPoint(e) {
+    const r = this.layer.getBoundingClientRect();
+    return { x: ((e.clientX - r.left) / r.width) * 390, y: ((e.clientY - r.top) / r.height) * 604 };
+  }
+  openAt(p) {
+    this.play([['shimmer', 1174.66, 0, 0.7, 0.016], ['bell', 880, 0.02, 1, 0.025]]);
+    this.setState({ menu: { x: p.x, y: p.y, my: Math.min(Math.max(p.y, 196), 408) }, hover: -1 });
+  }
+  hitOption(p) {
+    const m = this.state.menu; if (!m) return -1;
+    const dx = p.x - 195, dy = p.y - m.my, d = Math.hypot(dx, dy);
+    if (d < 46 || d > 200) return -1;
+    const outer = d > 118;
+    let a = Math.atan2(dy, dx) * 180 / Math.PI + 90 - (outer ? 22.5 : 0);
+    a = ((a % 360) + 360) % 360;
+    return (outer ? 8 : 0) + (Math.round(a / 45) % 8);
+  }
+  dragMove(e) {
+    if (!this.drag || !this.state.menu || !this.layer) return;
+    const p = this.layerPoint(e);
+    if (Math.hypot(p.x - this.drag.x, p.y - this.drag.y) > 10) this.drag.moved = true;
+    const h = this.hitOption(p);
+    if (h !== this.state.hover) {
+      if (h >= 0) this.play([['pluck', this.fs[h].s[0][1], 0, 0.25, 0.025]]);
+      this.setState({ hover: h });
+    }
+  }
+  hitBeing(p) {
+    const x = p.x, y = p.y + 120;
+    let best = null, bd = 48;
+    this.sim.forEach((d) => { const dd = Math.hypot(d.x - x, d.y - y); if (performance.now() / 1000 - d.t > 0.6 && dd < bd) { bd = dd; best = d; } });
+    return best;
+  }
+  enterTrip(d) {
+    this.zoomedOnce = true;
+    const t = performance.now() / 1000;
+    this.play(d.f.s);
+    this.setState({ zoom: { d, f: d.f, t0: t, out: false } });
+    clearInterval(this.tripTimer);
+    this.tripTimer = setInterval(() => { if (this.state.zoom && !this.state.zoom.out) this.play(d.f.s.map((e) => [e[0], e[1], e[2], e[3], e[4] * 0.55])); }, 7000);
+  }
+  exitTrip() {
+    const z = this.state.zoom; if (!z || z.out) return;
+    clearInterval(this.tripTimer);
+    this.play([['shimmer', 880, 0, 0.9, 0.015]]);
+    this.setState({ zoom: { ...z, out: true, t1: performance.now() / 1000 } });
+    setTimeout(() => { this.setState({ zoom: null }); this.trail = 0; }, 1100);
+  }
+  dragUp(e) {
+    if (!this.drag) return;
+    const moved = this.drag.moved;
+    this.drag = null;
+    if (moved && this.state.menu) {
+      const h = this.hitOption(this.layerPoint(e));
+      if (h >= 0) this.pick(this.fs[h]); else this.setState({ hover: -1 });
+    }
+  }
+  pick(f) {
+    const m = this.state.menu;
+    if (!m) return;
+    this.play(f.s);
+    const x = m.x, y = m.y + 120;
+    const dx = this.CX - x, dy = this.CY - y, len = Math.max(1, Math.hypot(dx, dy));
+    const kick = 90 + Math.random() * 60;
+    this.sim.push({ f, t: performance.now() / 1000, x, y, sx: x, sy: y, vx: (-dy / len) * kick, vy: (dx / len) * kick, hist: [], depth: 1, arrived: false, seed: this.sim.length + 1 });
+    this.setState({ menu: null, hover: -1, count: this.sim.length });
+    this.saveToday();
+    this.computeConstellations();
+    this.ambient(Object.keys(this.sim.reduce((o, d) => { o[d.f.id] = 1; return o; }, {})));
+  }
+  step(t, dt, simArg) {
+    const groups = {};
+    (simArg || this.sim).forEach((d) => { (groups[d.f.id] = groups[d.f.id] || []).push(d); });
+    Object.keys(groups).forEach((id) => {
+      const g = groups[id], n = g.length;
+      g.forEach((d, k) => {
+        const age = t - d.t;
+        const th = this.orbitTh(d.f, k, n, t);
+        const r = this.orbitR(d.f);
+        const P = this.proj(Math.cos(th) * r, Math.sin(th) * r);
+        d.th = th; d.k = k; d.n = n;
+        if (age < 0.7) { d.x = d.sx; d.y = d.sy; d.depth = 1; return; }
+        const ramp = Math.min(1, (age - 0.7) / 2.8);
+        const P2 = this.proj(Math.cos(th + 0.01) * r, Math.sin(th + 0.01) * r);
+        const w = (Math.PI * 2) / (14 + r / 5);
+        const tvx = (P2.x - P.x) / 0.01 * w, tvy = (P2.y - P.y) / 0.01 * w;
+        const kS = 1.2 + 9 * ramp * ramp, c = 2.2 + 2.5 * ramp;
+        d.vx += (kS * (P.x - d.x) + c * (tvx - d.vx)) * dt;
+        d.vy += (kS * (P.y - d.y) + c * (tvy - d.vy)) * dt;
+        d.x += d.vx * dt; d.y += d.vy * dt;
+        d.depth = Math.sin(th) * ramp + (1 - ramp);
+        d.hist.unshift([d.x, d.y]); if (d.hist.length > 16) d.hist.pop();
+        if (!d.arrived && ramp >= 1 && Math.hypot(P.x - d.x, P.y - d.y) < 6) {
+          d.arrived = true;
+          this.play([['bell', d.f.s[0][1] * 2, 0, 1.8, 0.022]]);
+        }
+      });
+    });
+  }
+  zoomK(t) {
+    const z = this.state.zoom; if (!z) return 0;
+    const ease = (k) => k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    if (z.out) return 1 - ease(Math.min(1, (t - z.t1) / 1.0));
+    return ease(Math.min(1, (t - z.t0) / 1.1));
+  }
+  draw(t) {
+    const ctx = this.fitCanvas(this.cv, 390, 844);
+    if (!ctx) return;
+    const view = this.state.view;
+    if (view !== 'today') {
+      this.bg(ctx, t);
+      const past = this.pastSim(this.state.day);
+      if (view === 'day') { this.drawGalaxy(ctx, t, past); return; }
+      [[past, 300], [this.sim, 610]].forEach((g) => {
+        ctx.save(); ctx.translate(195, g[1]); ctx.scale(0.66, 0.66); ctx.translate(-this.CX, -this.CY);
+        this.drawGalaxy(ctx, t, g[0]);
+        ctx.restore();
+      });
+      return;
+    }
+    const z = this.state.zoom, zk = this.zoomK(t);
+    if (!(z && zk >= 0.999)) this.bg(ctx, t);
+    if (z && zk >= 0.999) { this.drawTrip(ctx, t, z.f, 1); return; }
+    if (z && z.out && zk < 0.999) this.trail = 0;
+    ctx.save();
+    if (z) {
+      const s = 1 + zk * 14;
+      ctx.translate(195, 422); ctx.scale(s, s); ctx.translate(-z.d.x, -z.d.y);
+    }
+    this.drawGalaxy(ctx, t);
+    ctx.restore();
+    if (z && zk > 0.45) { ctx.globalCompositeOperation = 'source-over'; this.drawTrip(ctx, t, z.f, (zk - 0.45) / 0.55); }
+  }
+  drawConstellations(ctx, t, sim) {
+    const first = {};
+    sim.forEach((d) => { if (!first[d.f.id] && (d.arrived || d.past)) first[d.f.id] = d; });
+    this.constellations.forEach((c, ci) => {
+      const a = first[c.a], b = first[c.b];
+      if (!a || !b) return;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 0.8 + ci);
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i <= 24; i++) {
+        const q = i / 24, k = (q + t * 0.08) % 1;
+        this.dot(ctx, i % 2 ? a.f.color : b.f.color, a.x + (b.x - a.x) * q, a.y + (b.y - a.y) * q, 4 + 3 * Math.sin(k * Math.PI * 2), 0.25 + 0.3 * pulse);
+      }
+    });
+    ctx.globalAlpha = 1;
+  }
+  dayKey(off) { const dt = new Date(Date.now() - off * 86400000); return dt.getFullYear() + '-' + (dt.getMonth() + 1) + '-' + dt.getDate(); }
+  buildDays() {
+    const sample = [
+      ['calm', 'gratitude', 'joy', 'calm', 'hope', 'love'],
+      ['anxiety', 'tired', 'calm', 'gratitude', 'anxiety', 'sadness', 'calm'],
+      ['excitement', 'joy', 'pride', 'love', 'wonder', 'joy'],
+      ['tired', 'anxiety', 'loneliness', 'nostalgia', 'calm', 'gratitude'],
+      ['wonder', 'calm', 'gratitude', 'hope', 'joy', 'love', 'love'],
+      ['anger', 'fear', 'anxiety', 'tired', 'sadness', 'confusion', 'hope', 'calm']
+    ];
+    this.days = sample.map((ids, i) => {
+      const off = 6 - i;
+      const dt = new Date(Date.now() - off * 86400000);
+      return { off, ids, label: dt.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' }), short: dt.toLocaleDateString('en-GB', { weekday: 'short' }).slice(0, 2) };
+    });
+    this.pastCache = {};
+  }
+  pastSim(i) {
+    if (this.pastCache[i]) return this.pastCache[i];
+    const sim = this.days[i].ids.map((id, k) => ({ f: this.byId[id], t: -1000, x: this.CX, y: this.CY, sx: this.CX, sy: this.CY, vx: 0, vy: 0, hist: [], depth: 0, arrived: true, past: true, seed: k + 1 }));
+    this.step(performance.now() / 1000, 0, sim);
+    sim.forEach((d) => { const r = this.orbitR(d.f); const p = this.proj(Math.cos(d.th) * r, Math.sin(d.th) * r); d.x = p.x; d.y = p.y; });
+    this.pastCache[i] = sim;
+    return sim;
+  }
+  computeConstellations() {
+    const sets = this.days.map((d) => new Set(d.ids));
+    sets.push(new Set(this.sim.map((d) => d.f.id)));
+    const ids = this.fs.map((f) => f.id), out = [];
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+      const n = sets.filter((s) => s.has(ids[i]) && s.has(ids[j])).length;
+      if (n >= 3) out.push({ a: ids[i], b: ids[j], n });
+    }
+    out.sort((p, q) => q.n - p.n);
+    this.constellations = out.slice(0, 4);
+  }
+  saveToday() {
+    try { localStorage.setItem('artyassine:' + this.dayKey(0), JSON.stringify(this.sim.map((d) => d.f.id))); } catch (err) { }
+  }
+  loadToday() {
+    let ids = [];
+    try { ids = JSON.parse(localStorage.getItem('artyassine:' + this.dayKey(0)) || '[]'); } catch (err) { ids = []; }
+    ids.filter((id) => this.byId[id]).forEach((id, k) => {
+      this.sim.push({ f: this.byId[id], t: -1000, x: this.CX, y: this.CY, sx: this.CX, sy: this.CY, vx: 0, vy: 0, hist: [], depth: 0, arrived: true, seed: k + 1, restored: true });
+    });
+    if (this.sim.length) {
+      this.step(performance.now() / 1000, 0, this.sim);
+      this.sim.forEach((d) => { const r = this.orbitR(d.f); const p = this.proj(Math.cos(d.th) * r, Math.sin(d.th) * r); d.x = p.x; d.y = p.y; });
+    }
+  }
+  drawTrip(ctx, t, f, a) {
+    const tr = this.trips[f.idx], TAU = Math.PI * 2;
+    const dir = ['sadness', 'tired', 'loneliness', 'nostalgia'].indexOf(f.id) >= 0 ? -1 : 1;
+    const speed = { anger: 1.5, excitement: 1.6, anxiety: 1.3, fear: 1.1, tired: 0.4, calm: 0.5, sadness: 0.5, loneliness: 0.35 }[f.id] || 0.8;
+    const twist = 0.6 + (f.idx % 5) * 0.35;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = a < 1 ? a : 0.16;
+    ctx.fillStyle = '#04040A';
+    ctx.fillRect(0, 0, 390, 844);
+    ctx.globalCompositeOperation = 'lighter';
+    const cols = [f.color, f.c2, '#FFFFFF', f.color];
+    const cx = 195, cy = 422, seg = TAU / tr;
+    for (let k = 0; k < tr; k++) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(k * seg + t * 0.05 * dir);
+      if (k % 2) ctx.scale(1, -1);
+      for (let i = 0; i < 34; i++) {
+        const life = ((t * 0.09 * speed * dir + i / 34) % 1 + 1) % 1;
+        const r = 10 + life * 430;
+        const ang = (Math.sin(t * 0.35 + i * 1.7) * 0.5 + 0.5) * seg * 0.5 + Math.sin(r * 0.012 * twist + t * 0.6) * 0.18;
+        const size = (8 + Math.sin(i + t) * 4 + life * 26) * (0.6 + 0.4 * Math.sin(t * 0.8 + i));
+        this.dot(ctx, cols[i % 4], Math.cos(ang) * r, Math.sin(ang) * r, Math.max(2, size), (0.55 * (1 - life * 0.75)) * a);
+      }
+      ctx.restore();
+    }
+    for (let ring = 0; ring < 3; ring++) {
+      const rr = ((t * 22 * speed * dir + ring * 140) % 420 + 420) % 420;
+      ctx.globalAlpha = 0.18 * a * (1 - rr / 420);
+      ctx.strokeStyle = ring % 2 ? f.c2 : f.color; ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let q = 0; q <= 120; q++) {
+        const th = q / 120 * TAU;
+        const r2 = rr * (1 + 0.12 * Math.sin(th * tr + t * 0.7));
+        const x = cx + Math.cos(th) * r2, y = cy + Math.sin(th) * r2;
+        if (q) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+    }
+    const dive = 0.11 * (0.6 + speed * 0.5);
+    for (let k = 0; k < 7; k++) {
+      const p = ((t * dive + k / 7) % 1 + 1) % 1;
+      const sc = Math.exp(Math.log(0.05) + p * (Math.log(3.2) - Math.log(0.05)));
+      const fade = Math.min(1, p * 4) * Math.min(1, (1 - p) * 2.5);
+      this.fadeMul = fade * a;
+      const rot = k * 0.9 + t * 0.07 * dir;
+      this.creature(ctx, f, cx, cy, sc, t + k * 3.1, k + 1);
+      if (sc > 0.18 && sc < 2.4) {
+        for (let m = 0; m < 6; m++) {
+          const an = rot + m * Math.PI / 3;
+          this.creature(ctx, f, cx + Math.cos(an) * 90 * sc, cy + Math.sin(an) * 90 * sc, sc * 0.3, t + m, m + 3);
+        }
+      }
+    }
+    this.fadeMul = 1;
+    ctx.globalAlpha = 1;
+  }
+  bg(ctx, t) {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#05060D';
+    ctx.fillRect(0, 0, 390, 844);
+    ctx.fillStyle = '#FFFFFF';
+    this.stars.forEach((s) => { ctx.globalAlpha = s.o * (0.55 + 0.45 * Math.sin(t * s.f + s.p)); ctx.fillRect(s.x, s.y, s.s, s.s); });
+  }
+  drawGalaxy(ctx, t, simArg) {
+    const sim = simArg || this.sim, n = sim.length;
+    ctx.globalCompositeOperation = 'lighter';
+    const present = {};
+    sim.forEach((d) => { present[d.f.id] = (present[d.f.id] || 0) + 1; });
+    Object.keys(present).forEach((id) => {
+      const f = this.byId[id], r = this.orbitR(f), amt = Math.min(1, 0.4 + present[id] * 0.2);
+      for (let i = 0; i < 9; i++) {
+        const th = f.idx * 2.39996 + i * 0.7 + t * 0.03;
+        const p = this.proj(Math.cos(th) * r, Math.sin(th) * r);
+        this.dot(ctx, f.color, p.x, p.y, 110, 0.035 * amt);
+      }
+      ctx.globalAlpha = 0.1 + 0.04 * Math.min(4, present[id]);
+      ctx.strokeStyle = f.color; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(this.CX, this.CY, r, r * 0.45, -0.24, 0, Math.PI * 2); ctx.stroke();
+    });
+    const strength = 0.45 + Math.min(0.55, n * 0.05);
+    for (let arm = 0; arm < 2; arm++) for (let j = 0; j < 80; j++) {
+      const th = j * 0.11 + arm * Math.PI + t * 0.06;
+      const r = 4 + j * 1.25;
+      const p = this.proj(Math.cos(th) * r, Math.sin(th) * r);
+      this.dot(ctx, j < 22 ? '#FFD9A0' : j < 50 ? '#C3A6FF' : '#6FA8FF', p.x, p.y, 14 - j * 0.1, strength * 0.4 * (1 - j / 85));
+    }
+    this.dot(ctx, '#FFD9A0', this.CX, this.CY, 80, strength * 0.45);
+    this.dot(ctx, '#FFFFFF', this.CX, this.CY, 18, strength);
+    const crowd = Math.max(0.62, 1 - Math.max(0, n - 6) * 0.018);
+    sim.forEach((d) => {
+      const age = t - d.t;
+      if (d.arrived && d.k < 3) {
+        ctx.globalAlpha = 0.45; ctx.strokeStyle = d.f.color;
+        const r = this.orbitR(d.f);
+        for (let q = 0; q < 5; q++) {
+          ctx.globalAlpha = 0.4 * (1 - q / 5); ctx.lineWidth = 2 - q * 0.3;
+          ctx.beginPath(); ctx.ellipse(this.CX, this.CY, r, r * 0.45, -0.24, d.th - (q + 1) * 0.14, d.th - q * 0.14); ctx.stroke();
+        }
+      }
+      if (!d.arrived && age > 0.7) d.hist.forEach((h, i) => this.dot(ctx, i < 2 ? '#FFFFFF' : d.f.color, h[0], h[1], 14 - i * 0.8, (1 - i / 16) * 0.7));
+      if (age < 1.3) {
+        const k = age / 1.3;
+        for (let i = 0; i < 18; i++) {
+          const a = i * Math.PI * 2 / 18 + d.seed;
+          const dist = 6 + (1 - Math.pow(1 - k, 3)) * (50 + (i % 3) * 22);
+          this.dot(ctx, i % 3 === 0 ? '#FFFFFF' : (i % 2 ? d.f.color : d.f.c2), d.sx + Math.cos(a) * dist, d.sy + Math.sin(a) * dist, 9, 1 - k);
+        }
+        ctx.globalAlpha = 0.8 * (1 - k); ctx.strokeStyle = d.f.color; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(d.sx, d.sy, 8 + k * 90, 0, Math.PI * 2); ctx.stroke();
+        this.dot(ctx, '#FFFFFF', d.sx, d.sy, 120 * (1 - k), 0.5 * (1 - k));
+      }
+    });
+    sim.slice().sort((a, b) => a.depth - b.depth).forEach((d) => {
+      const age = t - d.t;
+      const grow = age < 0.7 ? Math.min(1, age / 0.3) * (1 + 0.2 * Math.sin(age / 0.7 * Math.PI)) : 1;
+      const depthSc = 0.42 + 0.18 * (d.depth + 1) / 2;
+      const travel = d.arrived ? 1 : Math.min(1, Math.max(0, (age - 0.7) / 2.8));
+      const sc = (0.85 + (depthSc * crowd - 0.85) * travel) * grow;
+      const fade = 0.75 + 0.25 * (d.depth + 1) / 2;
+      if (d.arrived && d.k >= 3) {
+        this.dot(ctx, d.f.color, d.x, d.y, 16 * fade, 0.8);
+        this.dot(ctx, '#FFFFFF', d.x, d.y, 5, 0.9);
+      } else {
+        this.creature(ctx, d.f, d.x, d.y, sc, t, d.seed);
+      }
+    });
+    ctx.globalAlpha = 1;
+    this.drawConstellations(ctx, t, sim);
+    if (this.state.menu && !simArg) {
+      this.fs.forEach((f, i) => {
+        const mc = this.fitCanvas(this.menuCv[f.id], 45, 45);
+        if (!mc) return;
+        mc.globalCompositeOperation = 'source-over'; mc.clearRect(0, 0, 45, 45);
+        mc.globalCompositeOperation = 'lighter';
+        this.creature(mc, f, 22.5, 22.5, i === this.state.hover ? 0.5 : 0.44, t, i + 1);
+      });
+    }
+  }
+  renderVals() {
+    const fs = this.fs;
+    const { menu, hover } = this.state;
+    const down = (e) => {
+      if (!this.layer) return;
+      if (this.state.zoom || this.state.view !== 'today') return;
+      const p = this.layerPoint(e);
+      const b = this.hitBeing(p);
+      if (b) { this.pendingZoom = b; this.pz = p; return; }
+      this.drag = { x: p.x, y: p.y, moved: false };
+      this.openAt(p);
+    };
+    const kbOpen = (e) => {
+      if (this.pendingZoom) { const d = this.pendingZoom; this.pendingZoom = null; this.enterTrip(d); return; }
+      if (this.state.menu || this.state.zoom || this.state.view !== 'today') return;
+      const p = this.layer ? this.layerPoint(e) : { x: 195, y: 300 };
+      const b = e.detail === 0 ? null : this.hitBeing(p);
+      if (b) { this.enterTrip(b); return; }
+      if (e.detail === 0) this.openAt({ x: 195, y: 300 });
+    };
+    const closeMenu = () => { this.play([['pluck', 440, 0, 0.4, 0.03]]); this.setState({ menu: null, hover: -1 }); };
+    const opts = fs.map((f, i) => {
+      const outer = i >= 8, R = outer ? 152 : 84;
+      const a = (-90 + (i % 8) * 45 + (outer ? 22.5 : 0)) * Math.PI / 180;
+      const on = i === hover;
+      return {
+        name: f.name, color: f.color, ref: this.menuRefs[f.id],
+        glow: on ? f.color : f.color + '55', glowSize: on ? 26 : 12, scale: on ? 1.25 : 1,
+        labelColor: on ? f.color : '#EEF0FA',
+        left: Math.round(Math.cos(a) * R - 32), top: Math.round(Math.sin(a) * R - 24), delay: ((outer ? 0.1 : 0) + (i % 8) * 0.02).toFixed(3),
+        pick: () => this.pick(f)
+      };
+    });
+    const hf = hover >= 0 ? fs[hover] : null;
+    const counts = {};
+    this.sim.forEach((d) => { counts[d.f.id] = (counts[d.f.id] || 0) + 1; });
+    const n = this.sim.length;
+    const zf = this.state.zoom ? this.state.zoom.f : null;
+    return {
+      galaxyUi: !this.state.zoom,
+      isToday: this.state.view === 'today', notToday: this.state.view !== 'today',
+      headKicker: this.state.view === 'today' ? 'ART YASSINE · TODAY' : this.state.view === 'day' ? 'ART YASSINE · REMEMBERED' : 'ART YASSINE · COMPARE',
+      headTitle: this.state.view === 'today' ? 'What do you feel right now?' : this.state.view === 'day' ? this.days[this.state.day].label : this.days[this.state.day].label.split(' ')[0] + ' above, today below',
+      constCaption: this.constellations.length ? 'Constellation: ' + this.byId[this.constellations[0].a].name + ' and ' + this.byId[this.constellations[0].b].name + ', together on ' + this.constellations[0].n + ' of 7 days' : '',
+      hasConst: this.constellations.length > 0 && !this.state.menu,
+      histOpen: this.state.hist,
+      toggleHist: () => this.setState({ hist: !this.state.hist, view: this.state.hist ? 'today' : this.state.view }),
+      histLabel: this.state.hist ? 'Close past days' : 'Past days',
+      dayBtns: this.days.map((dd, i) => ({ short: dd.short, label: 'Show ' + dd.label, color: this.byId[dd.ids[0]].color, ring: this.state.view !== 'today' && this.state.day === i ? '#EEF0FA' : '#2A3060', pick: () => this.setState({ view: this.state.view === 'compare' ? 'compare' : 'day', day: i, menu: null }) })).concat([{ short: 'Now', label: 'Show today', color: '#C3A6FF', ring: this.state.view === 'today' ? '#EEF0FA' : '#2A3060', pick: () => this.setState({ view: 'today' }) }]),
+      compareLabel: this.state.view === 'compare' ? 'Stop comparing' : 'Compare with today',
+      toggleCompare: () => this.setState({ view: this.state.view === 'compare' ? 'day' : 'compare' }),
+      canCompare: this.state.view !== 'today',
+      muted: this.state.muted, notMuted: !this.state.muted,
+      muteLabel: this.state.muted ? 'Turn sound on' : 'Mute sound',
+      volPct: Math.round(this.state.vol * 100),
+      toggleMute: () => { const m = !this.state.muted; this.setVolume(m ? 0 : this.state.vol); this.setState({ muted: m }); },
+      setVol: (ev) => { const v = Number(ev.target.value) / 100; this.setVolume(this.state.muted ? 0 : v); this.setState({ vol: v }); },
+      tripUi: !!this.state.zoom && !this.state.zoom.out,
+      exitTrip: () => this.exitTrip(),
+      tripName: zf ? zf.name : '', tripForm: zf ? zf.form : '', tripColor: zf ? zf.color : '#FFFFFF',
+      tripTextO: 1,
+      mainRef: this.mainRef, layerRef: this.layerRef, down, kbOpen, closeMenu, opts,
+      menuOpen: !!menu,
+      empty: n === 0 && !menu && !this.state.zoom && this.state.view === 'today',
+      zoomHint: n > 0 && !menu && !this.state.zoom && !this.zoomedOnce && this.state.view === 'today' && !this.state.hist,
+      tx: menu ? menu.x : 0, ty: menu ? menu.y : 0, my: menu ? menu.my : 0,
+      hoverName: hf ? hf.name : 'Slide or tap',
+      hoverHint: hf ? hf.form : 'to choose a feeling',
+      hoverColor: hf ? hf.color : '#C3A6FF',
+      countLabel: n === 0 ? 'Your galaxy is waiting' : n === 1 ? '1 feeling in today’s galaxy' : n + ' feelings in today’s galaxy',
+      bar: fs.filter((f) => counts[f.id]).map((f) => ({ color: f.color, n: counts[f.id] }))
+    };
+  }
+}
+
+(function () {
+  const app = new Component({});
+  window.__app = app;
+  const stage = document.getElementById('stage');
+  const fit = () => {
+    const s = Math.min(window.innerWidth / 390, window.innerHeight / 844);
+    stage.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
+  };
+  window.addEventListener('resize', fit); fit();
+  const main = document.getElementById('main');
+  const layer = document.getElementById('layer');
+  app.mainRef(main); app.layerRef(layer);
+  let V = app.renderVals();
+  layer.addEventListener('pointerdown', (e) => V.down(e));
+  layer.addEventListener('click', (e) => V.kbOpen(e));
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const ui = document.getElementById('ui');
+  function render() {
+    V = app.renderVals();
+    let h = '';
+    if (V.galaxyUi) {
+      h += '<div class="abs" style="left:24px;right:24px;top:40px;display:flex;flex-direction:column;gap:6px;pointer-events:none">'
+        + '<div class="title" style="font-size:13px;letter-spacing:.22em;color:#9BA3C7">' + esc(V.headKicker) + '</div>'
+        + '<div class="title" style="font-size:26px;font-weight:700;line-height:1.15">' + esc(V.headTitle) + '</div>'
+        + (V.hasConst ? '<div style="font-size:12px;color:#C3A6FF;margin-top:4px">' + esc(V.constCaption) + '</div>' : '') + '</div>';
+    }
+    if (V.tripUi) {
+      h += '<button data-a="exitTrip" aria-label="Return to your galaxy" class="abs" style="inset:0;width:390px;height:844px;border:0;padding:0;background:transparent;z-index:20"></button>'
+        + '<div class="abs" style="left:24px;right:24px;top:44px;display:flex;flex-direction:column;gap:4px;pointer-events:none;z-index:21">'
+        + '<div class="title" style="font-size:13px;letter-spacing:.22em;text-shadow:0 1px 8px #000">INSIDE</div>'
+        + '<div class="title" style="font-size:40px;font-weight:700;line-height:1.05;color:' + V.tripColor + ';text-shadow:0 2px 18px #000">' + esc(V.tripName) + '</div>'
+        + '<div style="font-size:14px;text-shadow:0 1px 8px #000">' + esc(V.tripForm) + '</div></div>'
+        + '<div class="abs" style="left:0;right:0;bottom:40px;text-align:center;font-size:14px;text-shadow:0 1px 8px #000;pointer-events:none;z-index:21">Falling deeper forever. Tap to return to your galaxy</div>';
+    }
+    if (V.zoomHint) h += '<div class="abs" style="left:0;right:0;top:664px;text-align:center;font-size:13px;color:#C3A6FF;pointer-events:none">Tap a glowing being to zoom inside it</div>';
+    if (V.empty) h += '<div class="abs" style="left:0;right:0;top:560px;display:flex;flex-direction:column;align-items:center;gap:12px;pointer-events:none"><div style="width:40px;height:40px;border-radius:50%;border:1px solid #6A72A8;animation:ping 2s ease-out infinite"></div><div style="font-size:15px;color:#B8BED8">Touch anywhere to give a feeling life</div></div>';
+    if (V.menuOpen) {
+      h += '<div class="abs" style="left:0;top:120px;width:390px;height:604px">'
+        + '<button data-a="closeMenu" aria-label="Close the circle" class="abs" style="inset:0;width:100%;height:100%;border:0;padding:0;background:rgba(5,6,13,.66)"></button>'
+        + '<div class="abs" style="left:' + V.tx + 'px;top:' + V.ty + 'px;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#EEF0FA;animation:ping 1s ease-out infinite;pointer-events:none"></div>'
+        + '<div class="abs" style="left:195px;top:' + V.my + 'px;width:0;height:0">'
+        + '<div class="abs" style="left:-186px;top:-186px;width:372px;height:372px;animation:ring-open .3s ease-out both;pointer-events:none">'
+        + '<div class="abs" style="inset:0;border-radius:50%;border:1px solid rgba(195,166,255,.28);box-shadow:0 0 50px rgba(124,108,255,.2),inset 0 0 50px rgba(124,108,255,.1)"></div>'
+        + '<div class="abs" style="inset:68px;border-radius:50%;border:1px dashed rgba(238,240,250,.2);animation:spin 30s linear infinite"></div>'
+        + '<div class="abs" style="inset:132px;border-radius:50%;border:2px solid transparent;border-top-color:' + V.hoverColor + ';border-right-color:' + V.hoverColor + ';animation:spin 2.4s linear infinite"></div></div>'
+        + '<div class="abs" style="left:-54px;top:-20px;width:108px;display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none">'
+        + '<div class="title" style="font-size:15px;font-weight:700;color:' + V.hoverColor + ';white-space:nowrap">' + esc(V.hoverName) + '</div>'
+        + '<div style="font-size:10px;color:#9BA3C7;white-space:nowrap">' + esc(V.hoverHint) + '</div></div>';
+      V.opts.forEach((o, i) => {
+        h += '<div class="abs" style="left:' + o.left + 'px;top:' + o.top + 'px;width:64px;display:flex;flex-direction:column;align-items:center;gap:2px;animation:opt-pop .28s ease-out ' + o.delay + 's both">'
+          + '<button data-opt="' + i + '" aria-label="' + esc(o.name) + '" style="width:48px;height:48px;border-radius:50%;border:1.5px solid ' + o.color + ';background:#070913;padding:0;overflow:hidden;box-shadow:0 0 ' + o.glowSize + 'px ' + o.glow + ';transform:scale(' + o.scale + ');transition:transform .12s,box-shadow .12s">'
+          + '<canvas data-cv="' + i + '" style="display:block;width:45px;height:45px;pointer-events:none"></canvas></button>'
+          + '<span style="font-size:10px;font-weight:600;color:' + o.labelColor + ';text-shadow:0 1px 4px #000;white-space:nowrap">' + esc(o.name) + '</span></div>';
+      });
+      h += '</div></div>';
+    }
+    if (V.galaxyUi) {
+      h += '<div class="abs" style="left:24px;right:24px;bottom:32px;display:flex;flex-direction:column;gap:12px">';
+      if (V.histOpen) {
+        h += '<div style="display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:18px;background:rgba(13,16,32,.85);border:1px solid #1F2444"><div style="display:flex;justify-content:space-between;gap:4px">';
+        V.dayBtns.forEach((b, i) => {
+          h += '<button data-day="' + i + '" aria-label="' + esc(b.label) + '" style="width:40px;height:52px;border-radius:14px;border:1.5px solid ' + b.ring + ';background:#070913;color:#EEF0FA;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font:600 11px system-ui,sans-serif">'
+            + '<span>' + esc(b.short) + '</span><span style="width:10px;height:10px;border-radius:50%;background:' + b.color + ';box-shadow:0 0 8px ' + b.color + '"></span></button>';
+        });
+        h += '</div>' + (V.canCompare ? '<button data-a="toggleCompare" style="height:40px;border-radius:20px;border:1px solid #2A3060;background:#0D1020;color:#EEF0FA;font:500 13px system-ui,sans-serif">' + esc(V.compareLabel) + '</button>' : '') + '</div>';
+      }
+      const spk = V.muted ? '<path d="M22 9l-6 6M16 9l6 6"></path>' : '<path d="M15.5 8.5a5 5 0 0 1 0 7"></path><path d="M19 5a10 10 0 0 1 0 14"></path>';
+      h += '<div style="display:flex;align-items:center;gap:10px">'
+        + '<button data-a="toggleMute" aria-label="' + esc(V.muteLabel) + '" style="width:44px;height:44px;border-radius:50%;border:1px solid #2A3060;background:#0D1020;color:#EEF0FA;display:flex;align-items:center;justify-content:center;padding:0;flex-shrink:0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"></path>' + spk + '</svg></button>'
+        + '<label for="vol" style="font-size:13px;color:#9BA3C7">Volume</label>'
+        + '<input id="vol" type="range" min="0" max="100" value="' + V.volPct + '" style="flex:1;accent-color:#C3A6FF;height:44px;margin:0"></div>'
+        + '<div style="display:flex;justify-content:space-between;align-items:center"><div style="font-size:15px;color:#B8BED8">' + esc(V.countLabel) + '</div>'
+        + '<button data-a="toggleHist" style="height:44px;padding:0 14px;border-radius:22px;border:1px solid #2A3060;background:#0D1020;color:#C3A6FF;font:500 14px system-ui,sans-serif">' + esc(V.histLabel) + '</button></div>'
+        + '<div style="height:8px;border-radius:4px;background:#161A30;display:flex;overflow:hidden">'
+        + V.bar.map((b) => '<div style="flex:' + b.n + ' 1 0px;background:' + b.color + '"></div>').join('') + '</div></div>';
+    }
+    const vol = document.getElementById('vol');
+    const keepVol = vol && document.activeElement === vol;
+    if (keepVol) return;
+    ui.innerHTML = h;
+    ui.querySelectorAll('[data-a]').forEach((el) => el.addEventListener('click', (e) => V[el.dataset.a](e)));
+    ui.querySelectorAll('[data-opt]').forEach((el) => el.addEventListener('click', () => V.opts[+el.dataset.opt].pick()));
+    ui.querySelectorAll('[data-day]').forEach((el) => el.addEventListener('click', () => V.dayBtns[+el.dataset.day].pick()));
+    ui.querySelectorAll('[data-cv]').forEach((el) => V.opts[+el.dataset.cv].ref(el));
+    const v2 = document.getElementById('vol');
+    if (v2) { v2.addEventListener('input', (e) => V.setVol(e)); v2.addEventListener('change', () => render()); }
+  }
+  window.__render = render;
+  window.appBack = function () {
+    if (app.state.zoom) { app.exitTrip(); return true; }
+    if (app.state.menu) { app.setState({ menu: null, hover: -1 }); return true; }
+    if (app.state.hist || app.state.view !== 'today') { app.setState({ hist: false, view: 'today' }); return true; }
+    return false;
+  };
+  render();
+  app.componentDidMount();
+})();
+</script>
+</body>
+</html>
