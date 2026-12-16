@@ -25,6 +25,9 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(true);
         web.setWebViewClient(new WebViewClient());
+        web.addJavascriptInterface(new Bridge(this), "ArtBridge");
+        Reminders.ensureChannel(this);
+        Reminders.schedule(this);
         setContentView(web);
         hideBars();
         if (state != null) web.restoreState(state);
@@ -56,7 +59,17 @@ public class MainActivity extends Activity {
     protected void onPause() { super.onPause(); web.onPause(); }
 
     @Override
-    protected void onResume() { super.onResume(); web.onResume(); }
+    protected void onResume() {
+        super.onResume();
+        web.onResume();
+        web.evaluateJavascript("window.onAppResume && window.onAppResume()", null);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        web.evaluateJavascript("window.onAppResume && window.onAppResume()", null);
+    }
 
     @Override
     public void onBackPressed() {

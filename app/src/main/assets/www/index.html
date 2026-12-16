@@ -380,7 +380,7 @@ class Component extends DCLogic {
     this.fs = this.feelings();
     this.byId = {};
     this.fs.forEach((f, i) => { f.idx = i; this.byId[f.id] = f; });
-    this.state = { panel: null, guide: null, count: 0, menu: null, hover: -1, zoom: null, vol: 0.8, muted: false, view: 'today', day: 5, hist: false };
+    this.state = { panel: null, guide: null, breath: null, offer: null, rem: null, count: 0, menu: null, hover: -1, zoom: null, vol: 0.8, muted: false, view: 'today', day: 5, hist: false };
     this.trips = [12, 8, 6, 10, 7, 9, 12, 16, 6, 5, 8, 7, 10, 6, 9, 8];
     this.sim = [];
     this.buildDays();
@@ -412,6 +412,7 @@ class Component extends DCLogic {
       const t = performance.now() / 1000;
       const dt = Math.min(0.05, t - this.last); this.last = t;
       this.step(t, dt); if (this.state.view !== 'today') this.step(t, dt, this.pastSim(this.state.day)); this.draw(t);
+      if (this.state.breath) this.drawBreath(t);
       this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
@@ -499,6 +500,7 @@ class Component extends DCLogic {
     this.sim.push({ f, at: Date.now(), t: performance.now() / 1000, x, y, sx: x, sy: y, vx: (-dy / len) * kick, vy: (dx / len) * kick, hist: [], depth: 1, arrived: false, seed: this.sim.length + 1, note: note || '' });
     this.setState({ menu: null, hover: -1, count: this.sim.length });
     this.saveToday();
+    this.maybeOfferBreath(f);
     this.computeConstellations();
     this.ambient(Object.keys(this.sim.reduce((o, d) => { o[d.f.id] = 1; return o; }, {})));
   }
@@ -786,6 +788,109 @@ class Component extends DCLogic {
       });
     }
   }
+  breathPatterns() {
+    return [
+      { id: 'calm', name: 'Calm breath', desc: '4 in, 6 out. Slows everything down', ph: [['Breathe in', 4, 'in'], ['Breathe out', 6, 'out']] },
+      { id: 'box', name: 'Box breath', desc: '4 in, 4 hold, 4 out, 4 hold. Steadies the mind', ph: [['Breathe in', 4, 'in'], ['Hold', 4, 'top'], ['Breathe out', 4, 'out'], ['Hold', 4, 'low']] },
+      { id: 'rest', name: '4-7-8 rest', desc: '4 in, 7 hold, 8 out. For rest and sleep', ph: [['Breathe in', 4, 'in'], ['Hold', 7, 'top'], ['Breathe out', 8, 'out']] }
+    ];
+  }
+  maybeOfferBreath(f) {
+    if (['anxiety', 'fear', 'anger', 'sadness', 'loneliness', 'tired', 'confusion'].indexOf(f.id) < 0) return;
+    if (this.state.offer || this.state.breath) return;
+    clearTimeout(this.offerTimer);
+    this.offerTimer = setTimeout(() => {
+      if (this.state.zoom || this.state.guide || this.state.breath || this.state.panel || this.state.menu) return;
+      this.setState({ offer: { id: f.id } });
+      this.offerTimer = setTimeout(() => { if (this.state.offer) this.setState({ offer: null }); }, 16000);
+    }, 2200);
+  }
+  openBreath(fid) {
+    if (performance.now() < (this.swallowUntil || 0)) return;
+    clearTimeout(this.offerTimer);
+    const f = this.byId[fid] || this.byId.calm;
+    this.play([['pad', 293.66, 0, 2.4, 0.05], ['shimmer', 1174.66, 0.2, 1.6, 0.012]]);
+    this.setState({ offer: null, menu: null, panel: null, rem: null, breath: { step: 'setup', fid: f.id, pat: (this.state.breath && this.state.breath.pat) || 'calm', mins: (this.state.breath && this.state.breath.mins) || 3 } });
+  }
+  startBreath() {
+    const b = this.state.breath; if (!b) return;
+    this.bPhase = -1;
+    this.setState({ breath: { ...b, step: 'run', t0: performance.now() / 1000 } });
+  }
+  breathAt(b, t) {
+    const P = this.breathPatterns().find((x) => x.id === b.pat);
+    const L = P.ph.reduce((a, x) => a + x[1], 0);
+    const e = Math.max(0, t - b.t0), cyc = Math.floor(e / L);
+    let r = e - cyc * L, i = 0;
+    while (r >= P.ph[i][1]) { r -= P.ph[i][1]; i++; }
+    const ph = P.ph[i], p = r / ph[1];
+    const ease = (x) => 0.5 - 0.5 * Math.cos(Math.PI * x);
+    const sc = ph[2] === 'in' ? 0.42 + 0.58 * ease(p) : ph[2] === 'out' ? 1 - 0.58 * ease(p) : ph[2] === 'top' ? 1 : 0.42;
+    return { P, L, e, cyc, i, ph, p, sc, left: Math.ceil(ph[1] - r), total: Math.ceil(Math.max(0, b.mins * 60 - e)) };
+  }
+  drawBreath(t) {
+    const b = this.state.breath;
+    const ctx = this.fitCanvas(this.breathCv, 390, 380);
+    if (!ctx) return;
+    const f = this.byId[b.fid] || this.byId.calm;
+    let sc = 0.62 + 0.06 * Math.sin(t * 0.9), st = null;
+    if (b.step === 'run') {
+      st = this.breathAt(b, t);
+      sc = st.sc;
+      const key = st.cyc * 10 + st.i;
+      if (key !== this.bPhase) {
+        this.bPhase = key;
+        if (st.e >= b.mins * 60 && st.i === 0 && st.cyc > 0) { this.play([['bell', 587.33, 0, 3, 0.05], ['bell', 880, 0.3, 3, 0.04]]); this.setState({ breath: { ...b, step: 'done' } }); return; }
+        const kind = st.ph[2];
+        if (kind === 'in') this.play([['pad', 293.66, 0, st.ph[1], 0.045], ['shimmer', 1174.66, st.ph[1] * 0.5, st.ph[1] * 0.6, 0.008]]);
+        else if (kind === 'out') this.play([['pad', 220, 0, st.ph[1], 0.045]]);
+        else this.play([['bell', kind === 'top' ? 880 : 440, 0, 1.6, 0.02]]);
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, 390, 380);
+    ctx.globalCompositeOperation = 'lighter';
+    const cx = 195, cy = 190, R = 130 * sc;
+    this.dot(ctx, f.color, cx, cy, R * 2.6, 0.28);
+    this.dot(ctx, f.color, cx, cy, R * 1.4, 0.75);
+    this.dot(ctx, f.c2, cx, cy, R * 0.8, 0.55);
+    this.dot(ctx, '#FFFFFF', cx, cy, R * 0.35, 0.6);
+    for (let k = 0; k < 40; k++) {
+      const a = (k / 40) * Math.PI * 2 + t * 0.12;
+      this.dot(ctx, f.color, cx + Math.cos(a) * R, cy + Math.sin(a) * R, 9, 0.65);
+    }
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2 - t * 0.08, rr = R * 1.28 + 6 * Math.sin(t * 0.7 + k);
+      this.dot(ctx, f.c2, cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, 6, 0.45);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'center';
+    ctx.shadowColor = '#000'; ctx.shadowBlur = 12;
+    ctx.fillStyle = '#FFFFFF';
+    if (st) {
+      ctx.font = '700 26px "Space Grotesk", system-ui, sans-serif';
+      ctx.fillText(st.ph[0], cx, cy + 4);
+      ctx.font = '500 18px system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,.85)';
+      ctx.fillText(String(st.left), cx, cy + 32);
+      ctx.font = '13px system-ui, sans-serif';
+      ctx.fillStyle = '#9BA3C7';
+      const m = Math.floor(st.total / 60), sx = st.total % 60;
+      ctx.fillText(st.total > 0 ? m + ':' + (sx < 10 ? '0' : '') + sx + ' left' : 'finishing this breath', cx, 368);
+    }
+    ctx.shadowBlur = 0;
+  }
+  remLoad() {
+    try { if (window.ArtBridge) return JSON.parse(window.ArtBridge.getReminders()); } catch (err) { }
+    let r = null; try { r = JSON.parse(localStorage.getItem('artyassine:reminders') || 'null'); } catch (err) { }
+    return Object.assign({ on: false, times: ['10:00', '15:00', '21:00'], allowed: false, web: true }, r || {});
+  }
+  remSave(r) {
+    const clean = { on: !!r.on, times: r.times.slice().sort().slice(0, 8) };
+    try { if (window.ArtBridge) window.ArtBridge.setReminders(JSON.stringify(clean)); else localStorage.setItem('artyassine:reminders', JSON.stringify(clean)); } catch (err) { }
+    this.setState({ rem: this.remLoad() });
+  }
   dayData() {
     const day0 = new Date(); day0.setHours(0, 0, 0, 0);
     const start = day0.getTime();
@@ -935,13 +1040,29 @@ class Component extends DCLogic {
       mainRef: this.mainRef, layerRef: this.layerRef, down, kbOpen, closeMenu, opts,
       menuOpen: !!menu,
       empty: n === 0 && !menu && !this.state.zoom && this.state.view === 'today',
-      zoomHint: n > 0 && !menu && !this.state.zoom && !this.zoomedOnce && this.state.view === 'today' && !this.state.hist,
+      zoomHint: n > 0 && !this.state.offer && !menu && !this.state.zoom && !this.zoomedOnce && this.state.view === 'today' && !this.state.hist,
       tx: menu ? menu.x : 0, ty: menu ? menu.y : 0, my: menu ? menu.my : 0,
       hoverName: hf ? hf.name : 'Slide or tap',
       hoverHint: hf ? hf.form : 'to choose a feeling',
       hoverColor: hf ? hf.color : '#C3A6FF',
       countLabel: n === 0 ? 'Your galaxy is waiting' : n === 1 ? '1 feeling in today’s galaxy' : n + ' feelings in today’s galaxy',
       panel: this.state.panel,
+      breath: this.state.breath,
+      breathPats: this.breathPatterns(),
+      breathFeel: this.state.breath ? (this.byId[this.state.breath.fid] || this.byId.calm) : null,
+      openBreath: () => this.openBreath(this.state.offer ? this.state.offer.id : 'calm'),
+      startBreath: () => this.startBreath(),
+      closeBreath: () => this.setState({ breath: null }),
+      breathAgain: () => this.setState({ breath: { ...this.state.breath, step: 'setup' } }),
+      breathPlace: () => this.setState({ breath: null, menu: { x: 195, y: 300, my: 300 }, hover: -1 }),
+      offer: this.state.offer ? this.byId[this.state.offer.id] : null,
+      dismissOffer: () => this.setState({ offer: null }),
+      rem: this.state.rem,
+      openRem: () => this.setState({ rem: this.remLoad(), panel: null, menu: null }),
+      closeRem: () => this.setState({ rem: null }),
+      remToggle: () => { const r = this.state.rem; this.remSave({ ...r, on: !r.on }); },
+      remAdd: () => { const el = document.getElementById('remNew'); const v = el && el.value; if (!v || !/^\d{1,2}:\d{2}$/.test(v)) return; const r = this.state.rem; if (r.times.indexOf(v) < 0) this.remSave({ ...r, on: true, times: r.times.concat([v]) }); },
+      remTest: () => { if (window.ArtBridge) window.ArtBridge.testReminder(); },
       byIdColor: Object.fromEntries(this.fs.map((f) => [f.id, f.color])),
       byIdF: this.byId,
       guideNote: this.guideNote || '',
@@ -1077,6 +1198,61 @@ class Component extends DCLogic {
     h += '<div style="font-size:12px;color:#6A72A8;margin-top:24px;line-height:1.5">Every feeling counts the same here. Nothing is scored as good or bad.</div>';
     return h;
   }
+  const closeBtn = (act) => '<button data-a="' + act + '" aria-label="Close" style="width:44px;height:44px;border-radius:50%;border:1px solid #2A3060;background:#0D1020;color:#EEF0FA;font-size:20px;padding:0;flex-shrink:0">×</button>';
+  function offerCard(V) {
+    const f = V.offer;
+    return '<div class="abs" style="left:20px;right:20px;top:470px;z-index:25;padding:14px 16px;border-radius:20px;background:rgba(11,14,28,.94);border:1px solid ' + f.color + '66;box-shadow:0 0 30px ' + f.color + '33;animation:ring-open .35s ease-out both">'
+      + '<div style="display:flex;align-items:center;gap:10px">' + glow(f.color, 6) + '<div style="font-size:15px;font-weight:600">A few slow breaths, if you like</div></div>'
+      + '<div style="font-size:13px;color:#B8BED8;margin-top:6px;line-height:1.4">They can sit beside your ' + esc(f.name.toLowerCase()) + ' for a moment. It stays in your galaxy either way.</div>'
+      + '<div style="display:flex;gap:8px;margin-top:12px"><button data-a="openBreath" style="flex:1;height:42px;border-radius:21px;border:0;background:' + f.color + ';color:#05060E;font:700 14px system-ui,sans-serif">Breathe with me</button>'
+      + '<button data-a="dismissOffer" style="height:42px;padding:0 18px;border-radius:21px;border:1px solid #2A3060;background:transparent;color:#C3A6FF;font:500 14px system-ui,sans-serif">Not now</button></div></div>';
+  }
+  function breathPanel(V) {
+    const b = V.breath, f = V.breathFeel;
+    let h = '<div class="abs" style="inset:0;z-index:45;background:radial-gradient(circle at 50% 30%,' + f.color + '24,rgba(5,6,14,0) 65%),#05060E;display:flex;flex-direction:column;padding:40px 24px 28px;box-sizing:border-box">'
+      + '<div style="display:flex;justify-content:space-between;align-items:flex-start"><div><div class="title" style="font-size:13px;letter-spacing:.22em;color:#9BA3C7">BREATHE</div>'
+      + '<div class="title" style="font-size:22px;font-weight:700;margin-top:6px">' + (b.step === 'done' ? 'Welcome back' : b.step === 'run' ? esc(V.breathPats.find((x) => x.id === b.pat).name) : 'Breathe with a being of light') + '</div></div>' + closeBtn('closeBreath') + '</div>'
+      + '<canvas data-bcv="1" style="display:block;width:390px;height:380px;margin:4px -24px 0;pointer-events:none"></canvas>';
+    if (b.step === 'setup') {
+      h += '<div style="font-size:13px;color:#9BA3C7;margin-top:-6px;text-align:center">Follow the light as it grows and shrinks</div><div style="display:flex;flex-direction:column;gap:8px;margin-top:14px">';
+      V.breathPats.forEach((p) => {
+        const on = p.id === b.pat;
+        h += '<button data-bp="' + p.id + '" style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 16px;border-radius:16px;border:1.5px solid ' + (on ? f.color : '#2A3060') + ';background:' + (on ? f.color + '1A' : 'rgba(13,16,32,.9)') + ';color:#EEF0FA;text-align:left"><span style="font-size:15px;font-weight:600;color:' + (on ? f.color : '#EEF0FA') + '">' + esc(p.name) + '</span><span style="font-size:12px;color:#9BA3C7">' + esc(p.desc) + '</span></button>';
+      });
+      h += '</div><div style="display:flex;gap:8px;margin-top:12px">' + [1, 3, 5].map((m) => '<button data-bm="' + m + '" style="flex:1;height:40px;border-radius:20px;border:1.5px solid ' + (m === b.mins ? f.color : '#2A3060') + ';background:' + (m === b.mins ? f.color + '1A' : 'transparent') + ';color:#EEF0FA;font:600 14px system-ui,sans-serif">' + m + ' min</button>').join('') + '</div>'
+        + '<div style="flex:1"></div><button data-a="startBreath" style="height:54px;border-radius:27px;border:0;background:' + f.color + ';color:#05060E;font:700 16px system-ui,sans-serif">Begin</button>';
+    } else if (b.step === 'run') {
+      h += '<div style="flex:1"></div><div style="font-size:13px;color:#9BA3C7;text-align:center;margin-bottom:14px">Breathe through your nose if it feels easy. Stop any time.</div>'
+        + '<button data-a="closeBreath" style="height:50px;border-radius:25px;border:1px solid #2A3060;background:#0D1020;color:#C3A6FF;font:600 15px system-ui,sans-serif">End</button>';
+    } else {
+      h += '<div style="font-size:16px;color:#DDE1F2;text-align:center;line-height:1.5;margin-top:4px">Your galaxy kept turning while you breathed.<br>How do you feel now?</div><div style="flex:1"></div>'
+        + '<button data-a="breathPlace" style="height:54px;border-radius:27px;border:0;background:' + f.color + ';color:#05060E;font:700 16px system-ui,sans-serif">Place how I feel now</button>'
+        + '<div style="display:flex;justify-content:space-between;margin-top:10px"><button data-a="breathAgain" style="height:40px;border:0;background:transparent;color:#C3A6FF;font:500 14px system-ui,sans-serif;padding:0">Breathe again</button>'
+        + '<button data-a="closeBreath" style="height:40px;border:0;background:transparent;color:#C3A6FF;font:500 14px system-ui,sans-serif;padding:0">Back to galaxy</button></div>';
+    }
+    return h + '</div>';
+  }
+  function remPanel(V) {
+    const r = V.rem;
+    let h = '<div class="abs" style="inset:0;z-index:45;background:#05060E;display:flex;flex-direction:column;padding:40px 24px 28px;box-sizing:border-box">'
+      + '<div style="display:flex;justify-content:space-between;align-items:flex-start"><div><div class="title" style="font-size:13px;letter-spacing:.22em;color:#9BA3C7">REMINDERS</div>'
+      + '<div class="title" style="font-size:22px;font-weight:700;margin-top:6px">Gentle invitations</div></div>' + closeBtn('closeRem') + '</div>'
+      + '<div style="font-size:14px;color:#B8BED8;margin-top:14px;line-height:1.5">A quiet notification at the times you choose, inviting you to place a feeling. Nothing happens if you ignore it.</div>'
+      + '<button data-a="remToggle" style="display:flex;align-items:center;justify-content:space-between;margin-top:20px;padding:14px 16px;border-radius:16px;border:1px solid #2A3060;background:#0B0E1C;color:#EEF0FA;font:600 16px system-ui,sans-serif">Remind me'
+      + '<span style="position:relative;width:52px;height:30px;border-radius:15px;background:' + (r.on ? '#C3A6FF' : '#2A3060') + '"><span style="position:absolute;top:3px;left:' + (r.on ? 25 : 3) + 'px;width:24px;height:24px;border-radius:50%;background:#EEF0FA"></span></span></button>';
+    if (r.on && !r.web && !r.allowed) h += '<div style="font-size:13px;color:#FFB86B;margin-top:10px;line-height:1.4">Notifications are off for ART YASSINE. Allow them when Android asks, or turn them on in your phone settings under Apps.</div>';
+    if (r.web) h += '<div style="font-size:12px;color:#6A72A8;margin-top:10px">Notifications arrive when this runs as the Android app.</div>';
+    h += '<div class="title" style="font-size:12px;letter-spacing:.2em;color:#9BA3C7;margin:22px 0 10px">TIMES</div><div class="scroll" style="display:flex;flex-direction:column;gap:8px;opacity:' + (r.on ? 1 : 0.5) + '">';
+    r.times.forEach((t, i) => {
+      h += '<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 6px 6px 16px;border-radius:14px;background:#0B0E1C;border:1px solid #1A1F3A"><span class="title" style="font-size:22px;font-weight:600;font-variant-numeric:tabular-nums">' + esc(t) + '</span>'
+        + '<button data-rdel="' + i + '" aria-label="Remove ' + esc(t) + '" style="height:38px;padding:0 14px;border-radius:19px;border:1px solid #2A3060;background:transparent;color:#9BA3C7;font:500 13px system-ui,sans-serif">Remove</button></div>';
+    });
+    if (!r.times.length) h += '<div style="font-size:13px;color:#6A72A8">No times yet.</div>';
+    h += '</div>';
+    if (r.times.length < 8) h += '<div style="display:flex;gap:8px;margin-top:12px"><input id="remNew" type="time" value="12:00" style="flex:1;height:46px;border-radius:14px;border:1px solid #2A3060;background:#0B0E1C;color:#EEF0FA;font:600 18px system-ui,sans-serif;padding:0 14px;color-scheme:dark"><button data-a="remAdd" style="height:46px;padding:0 20px;border-radius:23px;border:0;background:#C3A6FF;color:#05060E;font:700 15px system-ui,sans-serif">Add time</button></div>';
+    h += '<div style="flex:1"></div>' + (r.web ? '' : '<button data-a="remTest" style="height:44px;border-radius:22px;border:1px solid #2A3060;background:transparent;color:#C3A6FF;font:500 14px system-ui,sans-serif">Send a test notification</button>');
+    return h + '</div>';
+  }
   function guidePanel(V) {
     const g = V.guide;
     let h = '<div class="abs" style="inset:0;z-index:40;background:radial-gradient(circle at 50% 40%,#151A3A,#05060E 70%);display:flex;flex-direction:column;padding:40px 24px 28px;box-sizing:border-box">'
@@ -1165,12 +1341,16 @@ class Component extends DCLogic {
       h += '<div style="display:flex;align-items:center;gap:10px">'
         + '<button data-a="toggleMute" aria-label="' + esc(V.muteLabel) + '" style="width:44px;height:44px;border-radius:50%;border:1px solid #2A3060;background:#0D1020;color:#EEF0FA;display:flex;align-items:center;justify-content:center;padding:0;flex-shrink:0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"></path>' + spk + '</svg></button>'
         + '<label for="vol" style="font-size:13px;color:#9BA3C7">Volume</label>'
-        + '<input id="vol" type="range" min="0" max="100" value="' + V.volPct + '" style="flex:1;accent-color:#C3A6FF;height:44px;margin:0"></div>'
-        + '<div style="display:flex;gap:8px;align-items:center">' + pill('openDay', 'Your day') + pill('openStats', 'Stats') + pill('openGuide', 'Not sure?') + '<div style="flex:1"></div>' + pill('toggleHist', esc(V.histLabel === 'Past days' ? 'Past days' : 'Close')) + '</div>'
+        + '<input id="vol" type="range" min="0" max="100" value="' + V.volPct + '" style="flex:1;accent-color:#C3A6FF;height:44px;margin:0">'
+        + '<button data-a="openRem" aria-label="Reminders" style="width:44px;height:44px;border-radius:50%;border:1px solid #2A3060;background:#0D1020;color:#C3A6FF;display:flex;align-items:center;justify-content:center;padding:0;flex-shrink:0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"></circle><path d="M12 8v4l3 2"></path></svg></button></div>'
+        + '<div style="display:flex;gap:8px;align-items:center">' + pill('openDay', 'Your day') + pill('openStats', 'Stats') + pill('openBreath', 'Breathe') + '<div style="flex:1"></div>' + pill('toggleHist', esc(V.histLabel === 'Past days' ? 'Past days' : 'Close')) + '</div>'
         + miniDay(V.dayData, V.countLabel.replace('in today’s galaxy', '').replace('Your galaxy is waiting', 'nothing yet')) + '</div>';
     }
     if (V.panel && V.galaxyUi) h += panelShell(V, V.panel === 'day' ? dayPanel(V) : statsPanel(V));
+    if (V.offer && V.galaxyUi && !V.panel) h += offerCard(V);
     if (V.guide) h += guidePanel(V);
+    if (V.breath) h += breathPanel(V);
+    if (V.rem) h += remPanel(V);
     const vol = document.getElementById('vol');
     const keepVol = vol && document.activeElement === vol;
     if (keepVol) return;
@@ -1183,14 +1363,21 @@ class Component extends DCLogic {
     ui.querySelectorAll('[data-gsel]').forEach((el) => el.addEventListener('click', () => app.guideToggle(el.dataset.gsel)));
     app.guideCv = {};
     ui.querySelectorAll('[data-gcv]').forEach((el) => { app.guideCv[+el.dataset.gcv] = el; });
+    ui.querySelectorAll('[data-bp]').forEach((el) => el.addEventListener('click', () => app.setState({ breath: { ...app.state.breath, pat: el.dataset.bp } })));
+    ui.querySelectorAll('[data-bm]').forEach((el) => el.addEventListener('click', () => app.setState({ breath: { ...app.state.breath, mins: +el.dataset.bm } })));
+    ui.querySelectorAll('[data-rdel]').forEach((el) => el.addEventListener('click', () => { const r = app.state.rem; app.remSave({ ...r, times: r.times.filter((x, i) => i !== +el.dataset.rdel) }); }));
+    app.breathCv = ui.querySelector('[data-bcv]');
     const gn = document.getElementById('gnote');
     if (gn) gn.addEventListener('input', () => { app.guideNote = gn.value; });
     const v2 = document.getElementById('vol');
     if (v2) { v2.addEventListener('input', (e) => V.setVol(e)); v2.addEventListener('change', () => render()); }
   }
   window.__render = render;
+  window.onAppResume = function () { if (app.state.rem) app.setState({ rem: app.remLoad() }); };
   window.appBack = function () {
     if (app.state.zoom) { app.exitTrip(); return true; }
+    if (app.state.breath) { app.setState({ breath: null }); return true; }
+    if (app.state.rem) { app.setState({ rem: null }); return true; }
     if (app.state.guide) { app.guideBack(); return true; }
     if (app.state.panel) { app.setState({ panel: null }); return true; }
     if (app.state.menu) { app.setState({ menu: null, hover: -1 }); return true; }
