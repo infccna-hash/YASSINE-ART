@@ -9,9 +9,11 @@ public class ReminderReceiver extends BroadcastReceiver {
     public void onReceive(Context c, Intent intent) {
         String a = intent.getAction();
         if ("com.yassine.art.REMIND".equals(a)) {
-            if (Reminders.isOn(c)) Reminders.notify(c, intent.getIntExtra("i", 0));
+            boolean test = intent.getBooleanExtra("test", false);
+            if (test || Reminders.isOn(c)) Reminders.notify(c, intent.getIntExtra("i", 0));
+            if (test) return;
         }
-        // after a reminder, a reboot, or an app update: plan the next ones
+        // after a reminder, a reboot, an update or a clock change: plan the next ones
         Reminders.schedule(c);
     }
 }

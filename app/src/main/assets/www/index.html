@@ -886,6 +886,11 @@ class Component extends DCLogic {
     let r = null; try { r = JSON.parse(localStorage.getItem('artyassine:reminders') || 'null'); } catch (err) { }
     return Object.assign({ on: false, times: ['10:00', '15:00', '21:00'], allowed: false, web: true }, r || {});
   }
+  remToast(msg) {
+    clearTimeout(this.remToastT);
+    this.setState({ rem: { ...this.remLoad(), toast: msg } });
+    this.remToastT = setTimeout(() => { if (this.state.rem) this.setState({ rem: { ...this.state.rem, toast: '' } }); }, 8000);
+  }
   remSave(r) {
     const clean = { on: !!r.on, times: r.times.slice().sort().slice(0, 8) };
     try { if (window.ArtBridge) window.ArtBridge.setReminders(JSON.stringify(clean)); else localStorage.setItem('artyassine:reminders', JSON.stringify(clean)); } catch (err) { }
@@ -1062,7 +1067,9 @@ class Component extends DCLogic {
       closeRem: () => this.setState({ rem: null }),
       remToggle: () => { const r = this.state.rem; this.remSave({ ...r, on: !r.on }); },
       remAdd: () => { const el = document.getElementById('remNew'); const v = el && el.value; if (!v || !/^\d{1,2}:\d{2}$/.test(v)) return; const r = this.state.rem; if (r.times.indexOf(v) < 0) this.remSave({ ...r, on: true, times: r.times.concat([v]) }); },
-      remTest: () => { if (window.ArtBridge) window.ArtBridge.testReminder(); },
+      remTest: () => { if (window.ArtBridge) window.ArtBridge.testReminder(); this.remToast('Sent. Look at the top of your screen.'); },
+      remTest1m: () => { if (window.ArtBridge) window.ArtBridge.testInOneMinute(); this.remToast('A reminder will arrive in about 1 minute. You can leave the app or lock the screen.'); },
+      remFix: (e) => { const k = e.currentTarget.dataset.fix; const B = window.ArtBridge; if (!B) return; if (k === 'notif') B.askNotifications(); else if (k === 'exact') B.openExactAlarmSettings(); else if (k === 'battery') B.openBatterySettings(); else B.openAppSettings(); },
       byIdColor: Object.fromEntries(this.fs.map((f) => [f.id, f.color])),
       byIdF: this.byId,
       guideNote: this.guideNote || '',
@@ -1237,12 +1244,23 @@ class Component extends DCLogic {
     let h = '<div class="abs" style="inset:0;z-index:45;background:#05060E;display:flex;flex-direction:column;padding:40px 24px 28px;box-sizing:border-box">'
       + '<div style="display:flex;justify-content:space-between;align-items:flex-start"><div><div class="title" style="font-size:13px;letter-spacing:.22em;color:#9BA3C7">REMINDERS</div>'
       + '<div class="title" style="font-size:22px;font-weight:700;margin-top:6px">Gentle invitations</div></div>' + closeBtn('closeRem') + '</div>'
-      + '<div style="font-size:14px;color:#B8BED8;margin-top:14px;line-height:1.5">A quiet notification at the times you choose, inviting you to place a feeling. Nothing happens if you ignore it.</div>'
-      + '<button data-a="remToggle" style="display:flex;align-items:center;justify-content:space-between;margin-top:20px;padding:14px 16px;border-radius:16px;border:1px solid #2A3060;background:#0B0E1C;color:#EEF0FA;font:600 16px system-ui,sans-serif">Remind me'
+      + '<div style="font-size:13px;color:#B8BED8;margin-top:10px;line-height:1.45">A quiet notification at the times you choose, inviting you to place a feeling. Nothing happens if you ignore it.</div>'
+      + '<button data-a="remToggle" style="display:flex;align-items:center;justify-content:space-between;margin-top:14px;padding:12px 16px;border-radius:16px;border:1px solid #2A3060;background:#0B0E1C;color:#EEF0FA;font:600 16px system-ui,sans-serif">Remind me'
       + '<span style="position:relative;width:52px;height:30px;border-radius:15px;background:' + (r.on ? '#C3A6FF' : '#2A3060') + '"><span style="position:absolute;top:3px;left:' + (r.on ? 25 : 3) + 'px;width:24px;height:24px;border-radius:50%;background:#EEF0FA"></span></span></button>';
-    if (r.on && !r.web && !r.allowed) h += '<div style="font-size:13px;color:#FFB86B;margin-top:10px;line-height:1.4">Notifications are off for ART YASSINE. Allow them when Android asks, or turn them on in your phone settings under Apps.</div>';
+    if (!r.web) {
+      const row = (ok, okText, badText, fix, fixLabel) => '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #1A1F3A">'
+        + '<span style="width:22px;height:22px;border-radius:50%;flex-shrink:0;text-align:center;line-height:22px;font-size:13px;font-weight:700;background:' + (ok ? '#8EF0B0' : '#FFB86B') + ';color:#05060E">' + (ok ? '✓' : '!') + '</span>'
+        + '<span style="flex:1;font-size:13px;color:' + (ok ? '#B8BED8' : '#EEF0FA') + ';line-height:1.35">' + (ok ? okText : badText) + '</span>'
+        + (ok ? '' : '<button data-a="remFix" data-fix="' + fix + '" style="height:34px;padding:0 12px;border-radius:17px;border:0;background:#FFB86B;color:#05060E;font:700 12px system-ui,sans-serif;flex-shrink:0">' + fixLabel + '</button>') + '</div>';
+      h += '<div style="margin-top:12px;padding:4px 14px;border-radius:16px;background:#0B0E1C;border:1px solid #1A1F3A">'
+        + row(r.allowed, 'Notifications are allowed', 'Notifications are blocked for ART YASSINE', 'notif', 'Allow')
+        + row(r.exact !== false, 'Reminders arrive on time', 'Android may delay reminders', 'exact', 'Fix')
+        + row(r.battery !== false, 'Battery saver lets reminders through', 'Battery saver may stop reminders', 'battery', 'Allow')
+        + '<div style="font-size:12px;color:#6A72A8;padding:8px 0">' + (r.on && r.next ? 'Next reminder: ' + new Date(r.next).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : 'Reminders are off') + '</div></div>';
+      if (/xiaomi|redmi|poco|huawei|honor|oppo|vivo|realme|oneplus|tecno|infinix|itel|meizu/i.test(r.maker || '')) h += '<div style="font-size:12px;color:#B8BED8;margin-top:8px;line-height:1.4">On ' + esc(r.maker) + ' phones, also turn on <b>Autostart</b> for ART YASSINE in its app settings, or reminders stop when the app is closed. <button data-a="remFix" data-fix="app" style="border:0;background:transparent;color:#C3A6FF;font:600 12px system-ui,sans-serif;padding:0">Open app settings</button></div>';
+    }
     if (r.web) h += '<div style="font-size:12px;color:#6A72A8;margin-top:10px">Notifications arrive when this runs as the Android app.</div>';
-    h += '<div class="title" style="font-size:12px;letter-spacing:.2em;color:#9BA3C7;margin:22px 0 10px">TIMES</div><div class="scroll" style="display:flex;flex-direction:column;gap:8px;opacity:' + (r.on ? 1 : 0.5) + '">';
+    h += '<div class="title" style="font-size:12px;letter-spacing:.2em;color:#9BA3C7;margin:16px 0 8px">TIMES</div><div class="scroll" style="display:flex;flex-direction:column;gap:6px;max-height:170px;opacity:' + (r.on ? 1 : 0.5) + '">';
     r.times.forEach((t, i) => {
       h += '<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 6px 6px 16px;border-radius:14px;background:#0B0E1C;border:1px solid #1A1F3A"><span class="title" style="font-size:22px;font-weight:600;font-variant-numeric:tabular-nums">' + esc(t) + '</span>'
         + '<button data-rdel="' + i + '" aria-label="Remove ' + esc(t) + '" style="height:38px;padding:0 14px;border-radius:19px;border:1px solid #2A3060;background:transparent;color:#9BA3C7;font:500 13px system-ui,sans-serif">Remove</button></div>';
@@ -1250,7 +1268,11 @@ class Component extends DCLogic {
     if (!r.times.length) h += '<div style="font-size:13px;color:#6A72A8">No times yet.</div>';
     h += '</div>';
     if (r.times.length < 8) h += '<div style="display:flex;gap:8px;margin-top:12px"><input id="remNew" type="time" value="12:00" style="flex:1;height:46px;border-radius:14px;border:1px solid #2A3060;background:#0B0E1C;color:#EEF0FA;font:600 18px system-ui,sans-serif;padding:0 14px;color-scheme:dark"><button data-a="remAdd" style="height:46px;padding:0 20px;border-radius:23px;border:0;background:#C3A6FF;color:#05060E;font:700 15px system-ui,sans-serif">Add time</button></div>';
-    h += '<div style="flex:1"></div>' + (r.web ? '' : '<button data-a="remTest" style="height:44px;border-radius:22px;border:1px solid #2A3060;background:transparent;color:#C3A6FF;font:500 14px system-ui,sans-serif">Send a test notification</button>');
+    h += '<div style="flex:1"></div>';
+    if (r.toast) h += '<div style="font-size:13px;color:#8EF0B0;text-align:center;margin:10px 0 8px">' + esc(r.toast) + '</div>';
+    if (!r.web) h += '<div style="display:flex;gap:8px"><button data-a="remTest" style="flex:1;height:44px;border-radius:22px;border:1px solid #2A3060;background:transparent;color:#C3A6FF;font:500 14px system-ui,sans-serif">Test now</button>'
+      + '<button data-a="remTest1m" style="flex:1;height:44px;border-radius:22px;border:1px solid #2A3060;background:transparent;color:#C3A6FF;font:500 14px system-ui,sans-serif">Test in 1 minute</button></div>'
+      + '<div style="font-size:11px;color:#4A5180;text-align:center;margin-top:8px">' + esc((r.maker || '') + ' ' + (r.model || '') + ' · Android ' + (r.android || '')) + '</div>';
     return h + '</div>';
   }
   function guidePanel(V) {

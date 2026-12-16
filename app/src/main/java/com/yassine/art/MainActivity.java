@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        Reminders.schedule(this);
         web.evaluateJavascript("window.onAppResume && window.onAppResume()", null);
     }
 
