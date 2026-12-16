@@ -9,6 +9,8 @@ html,body{margin:0;height:100%;background:#05060D;overflow:hidden;touch-action:n
 body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#EEF0FA}
 #stage{position:absolute;left:50%;top:50%;width:390px;height:844px;transform-origin:50% 50%;overflow:hidden;background:#05060D}
 .abs{position:absolute}
+textarea{-webkit-user-select:text;user-select:text}
+.scroll{overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch}
 .title{font-family:"Space Grotesk",system-ui,sans-serif}
 button{font-family:inherit;-webkit-tap-highlight-color:transparent}
 @keyframes ring-open{from{transform:scale(.2);opacity:0}to{transform:scale(1);opacity:1}}
@@ -378,7 +380,7 @@ class Component extends DCLogic {
     this.fs = this.feelings();
     this.byId = {};
     this.fs.forEach((f, i) => { f.idx = i; this.byId[f.id] = f; });
-    this.state = { tl: false, count: 0, menu: null, hover: -1, zoom: null, vol: 0.8, muted: false, view: 'today', day: 5, hist: false };
+    this.state = { panel: null, guide: null, count: 0, menu: null, hover: -1, zoom: null, vol: 0.8, muted: false, view: 'today', day: 5, hist: false };
     this.trips = [12, 8, 6, 10, 7, 9, 12, 16, 6, 5, 8, 7, 10, 6, 9, 8];
     this.sim = [];
     this.buildDays();
@@ -386,6 +388,8 @@ class Component extends DCLogic {
     this.computeConstellations();
     this.state.count = this.sim.length;
     this.menuCv = {};
+    this.guideCv = {};
+    this.guideNote = '';
     this.menuRefs = {};
     this.fs.forEach((f) => { this.menuRefs[f.id] = (el) => { this.menuCv[f.id] = el; }; });
     this.mainRef = (el) => { this.cv = el; };
@@ -486,14 +490,13 @@ class Component extends DCLogic {
       if (h >= 0) this.pick(this.fs[h]); else this.setState({ hover: -1 });
     }
   }
-  pick(f) {
-    const m = this.state.menu;
-    if (!m) return;
+  pick(f, note) {
+    const m = this.state.menu || { x: 110 + Math.random() * 170, y: 110 + Math.random() * 190 };
     this.play(f.s);
     const x = m.x, y = m.y + 120;
     const dx = this.CX - x, dy = this.CY - y, len = Math.max(1, Math.hypot(dx, dy));
     const kick = 90 + Math.random() * 60;
-    this.sim.push({ f, at: Date.now(), t: performance.now() / 1000, x, y, sx: x, sy: y, vx: (-dy / len) * kick, vy: (dx / len) * kick, hist: [], depth: 1, arrived: false, seed: this.sim.length + 1 });
+    this.sim.push({ f, at: Date.now(), t: performance.now() / 1000, x, y, sx: x, sy: y, vx: (-dy / len) * kick, vy: (dx / len) * kick, hist: [], depth: 1, arrived: false, seed: this.sim.length + 1, note: note || '' });
     this.setState({ menu: null, hover: -1, count: this.sim.length });
     this.saveToday();
     this.computeConstellations();
@@ -587,10 +590,16 @@ class Component extends DCLogic {
       ['wonder', 'calm', 'gratitude', 'hope', 'joy', 'love', 'love'],
       ['anger', 'fear', 'anxiety', 'tired', 'sadness', 'confusion', 'hope', 'calm']
     ];
-    this.days = sample.map((ids, i) => {
+    this.days = sample.map((ids0, i) => {
       const off = 6 - i;
       const dt = new Date(Date.now() - off * 86400000);
-      return { off, ids, label: dt.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' }), short: dt.toLocaleDateString('en-GB', { weekday: 'short' }).slice(0, 2) };
+      let ids = ids0, example = true;
+      try {
+        const real = JSON.parse(localStorage.getItem('artyassine:' + this.dayKey(off)) || 'null');
+        if (real && real.length) { ids = real.map((e) => (typeof e === 'string' ? e : e.id)).filter((id) => this.byId[id]); example = false; }
+      } catch (err) { }
+      if (!ids.length) { ids = ids0; example = true; }
+      return { off, ids, example, label: dt.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' }), short: dt.toLocaleDateString('en-GB', { weekday: 'short' }).slice(0, 2) };
     });
     this.pastCache = {};
   }
@@ -614,14 +623,14 @@ class Component extends DCLogic {
     this.constellations = out.slice(0, 4);
   }
   saveToday() {
-    try { localStorage.setItem('artyassine:' + this.dayKey(0), JSON.stringify(this.sim.map((d) => (d.at ? { id: d.f.id, at: d.at } : d.f.id)))); } catch (err) { }
+    try { localStorage.setItem('artyassine:' + this.dayKey(0), JSON.stringify(this.sim.map((d) => (d.at || d.note ? { id: d.f.id, at: d.at || 0, note: d.note || undefined } : d.f.id)))); } catch (err) { }
   }
   loadToday() {
     let ids = [];
     try { ids = JSON.parse(localStorage.getItem('artyassine:' + this.dayKey(0)) || '[]'); } catch (err) { ids = []; }
     ids.map((e) => (typeof e === 'string' ? { id: e, at: 0 } : e)).filter((e) => e && this.byId[e.id]).forEach((e, k) => {
       const id = e.id;
-      this.sim.push({ f: this.byId[id], at: e.at || 0, t: -1000, x: this.CX, y: this.CY, sx: this.CX, sy: this.CY, vx: 0, vy: 0, hist: [], depth: 0, arrived: true, seed: k + 1, restored: true });
+      this.sim.push({ f: this.byId[id], at: e.at || 0, note: e.note || '', t: -1000, x: this.CX, y: this.CY, sx: this.CX, sy: this.CY, vx: 0, vy: 0, hist: [], depth: 0, arrived: true, seed: k + 1, restored: true });
     });
     if (this.sim.length) {
       this.step(performance.now() / 1000, 0, this.sim);
@@ -758,6 +767,15 @@ class Component extends DCLogic {
     });
     ctx.globalAlpha = 1;
     this.drawConstellations(ctx, t, sim);
+    if (this.state.guide && this.state.guide.step === 3 && !simArg) {
+      (this.state.guide.res || []).forEach((id, i) => {
+        const mc = this.fitCanvas(this.guideCv[i], 64, 64);
+        if (!mc) return;
+        mc.globalCompositeOperation = 'source-over'; mc.clearRect(0, 0, 64, 64);
+        mc.globalCompositeOperation = 'lighter';
+        this.creature(mc, this.byId[id], 32, 32, 0.62, t, i + 3);
+      });
+    }
     if (this.state.menu && !simArg) {
       this.fs.forEach((f, i) => {
         const mc = this.fitCanvas(this.menuCv[f.id], 45, 45);
@@ -768,22 +786,88 @@ class Component extends DCLogic {
       });
     }
   }
-  timelineVals() {
+  dayData() {
     const day0 = new Date(); day0.setHours(0, 0, 0, 0);
-    const start = day0.getTime(), now = Date.now();
+    const start = day0.getTime();
     const pad = (n) => (n < 10 ? '0' : '') + n;
+    const partNames = [['Night', '00–06'], ['Morning', '06–12'], ['Afternoon', '12–18'], ['Evening', '18–24']];
+    const hours = []; for (let i = 0; i < 24; i++) hours.push([]);
+    const parts = partNames.map((p) => ({ name: p[0], range: p[1], items: [] }));
+    const earlier = [];
     const items = this.sim.map((d, i) => ({ d, i })).sort((a, b) => (a.d.at || 0) - (b.d.at || 0) || a.i - b.i).map(({ d }) => {
-      const known = d.at && d.at >= start;
+      const known = !!(d.at && d.at >= start);
       const dt = new Date(d.at || 0);
-      return { name: d.f.name, color: d.f.color, form: d.f.form, time: known ? pad(dt.getHours()) + ':' + pad(dt.getMinutes()) : 'earlier', pos: known ? (d.at - start) / 864e5 : null };
+      const it = { id: d.f.id, name: d.f.name, color: d.f.color, form: d.f.form, note: d.note || '', known, time: known ? pad(dt.getHours()) + ':' + pad(dt.getMinutes()) : '' };
+      if (known) { hours[dt.getHours()].push(it.color); parts[Math.floor(dt.getHours() / 6)].items.push(it); } else earlier.push(it);
+      return it;
     });
     const counts = {};
     this.sim.forEach((d) => { counts[d.f.id] = (counts[d.f.id] || 0) + 1; });
-    const stats = this.fs.filter((f) => counts[f.id]).map((f) => ({ name: f.name, color: f.color, n: counts[f.id] })).sort((a, b) => b.n - a.n);
-    // stack dots that sit close together on the strip
-    const placed = [];
-    items.forEach((it) => { if (it.pos == null) return; let lane = 0; while (placed.some((q) => q.lane === lane && Math.abs(q.pos - it.pos) < 0.012)) lane++; it.lane = lane; placed.push(it); });
-    return { items, stats, nowPos: (now - start) / 864e5, dateLabel: new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) };
+    const stats = this.fs.filter((f) => counts[f.id]).map((f) => ({ id: f.id, name: f.name, color: f.color, n: counts[f.id] })).sort((a, b) => b.n - a.n);
+    const week = this.days.map((dd) => ({ short: dd.short, ids: dd.ids, example: dd.example })).concat([{ short: 'Today', ids: this.sim.map((d) => d.f.id), example: false }]);
+    const wc = {};
+    week.forEach((w) => w.ids.forEach((id) => { wc[id] = (wc[id] || 0) + 1; }));
+    const weekStats = Object.keys(wc).map((id) => ({ name: this.byId[id].name, color: this.byId[id].color, n: wc[id] })).sort((a, b) => b.n - a.n);
+    return {
+      items, hours, parts, earlier, stats, week, weekStats,
+      total: this.sim.length, kinds: stats.length,
+      nowHour: new Date().getHours(),
+      anyExample: this.days.some((d) => d.example),
+      together: this.constellations.map((c) => ({ a: this.byId[c.a], b: this.byId[c.b], n: c.n })),
+      dateLabel: new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+    };
+  }
+  guideQuestions() {
+    return [
+      { q: 'How much energy is moving in you?', k: 'e', opts: [['Very little', 0], ['Steady', 1], ['A lot, buzzing', 2]] },
+      { q: 'Does it feel light or heavy inside?', k: 'w', opts: [['Light', 0], ['Somewhere between', 1], ['Heavy', 2]] },
+      { q: 'Where is your attention going?', k: 'f', opts: [['Toward someone', 'someone'], ['Back to the past', 'past'], ['To what is coming', 'future'], ['Inside myself', 'inside'], ['Out to the world', 'world'], ['Nowhere clear', 'none']] }
+    ];
+  }
+  guideResults(a) {
+    const T = {
+      joy: [2, 0, 'world inside'], love: [1, 0, 'someone'], calm: [0, 0, 'inside world'], gratitude: [1, 0, 'someone world past'],
+      hope: [1, 0, 'future'], wonder: [1, 0, 'world'], pride: [2, 0, 'inside'], excitement: [2, 0, 'future world'],
+      sadness: [0, 2, 'inside past'], loneliness: [0, 2, 'someone'], anger: [2, 2, 'someone world'], fear: [2, 2, 'future'],
+      anxiety: [2, 1, 'future inside'], tired: [0, 1, 'inside none'], confusion: [1, 1, 'none inside world'], nostalgia: [0, 1, 'past']
+    };
+    return this.fs.map((f) => {
+      const t = T[f.id];
+      const sc = -1.2 * Math.abs(t[0] - a.e) - 1.2 * Math.abs(t[1] - a.w) + (t[2].split(' ').indexOf(a.f) >= 0 ? 2 : 0) - f.idx * 0.001;
+      return { id: f.id, sc };
+    }).sort((x, y) => y.sc - x.sc).slice(0, 3).map((r) => r.id);
+  }
+  openGuide() {
+    if (performance.now() < (this.swallowUntil || 0)) return;
+    this.guideNote = '';
+    this.play([['shimmer', 1174.66, 0, 0.7, 0.014]]);
+    this.setState({ menu: null, hover: -1, panel: null, guide: { step: 0, a: {}, sel: [] } });
+  }
+  guideAnswer(val) {
+    const g = this.state.guide; if (!g) return;
+    const Q = this.guideQuestions()[g.step];
+    const a = { ...g.a, [Q.k]: val };
+    this.play([['pluck', [587.33, 659.25, 739.99][g.step] || 587.33, 0, 0.5, 0.03]]);
+    if (g.step < 2) { this.setState({ guide: { ...g, step: g.step + 1, a } }); return; }
+    const res = this.guideResults(a);
+    this.setState({ guide: { step: 3, a, res, sel: [res[0]] } });
+  }
+  guideToggle(id) {
+    const g = this.state.guide; if (!g) return;
+    const sel = g.sel.indexOf(id) >= 0 ? g.sel.filter((x) => x !== id) : g.sel.concat([id]);
+    this.play([['pluck', this.byId[id].s[0][1], 0, 0.3, 0.03]]);
+    this.setState({ guide: { ...g, sel } });
+  }
+  guideBack() {
+    const g = this.state.guide; if (!g) return;
+    if (g.step === 0) this.setState({ guide: null }); else this.setState({ guide: { ...g, step: g.step - 1 } });
+  }
+  guideFinish() {
+    const g = this.state.guide; if (!g || !g.sel.length) return;
+    const note = (this.guideNote || '').trim().slice(0, 280);
+    const ids = g.sel.slice();
+    this.setState({ guide: null });
+    ids.forEach((id, i) => setTimeout(() => this.pick(this.byId[id], note), 250 + i * 700));
   }
   renderVals() {
     const fs = this.fs;
@@ -833,7 +917,7 @@ class Component extends DCLogic {
       constCaption: this.constellations.length ? 'Constellation: ' + this.byId[this.constellations[0].a].name + ' and ' + this.byId[this.constellations[0].b].name + ', together on ' + this.constellations[0].n + ' of 7 days' : '',
       hasConst: this.constellations.length > 0 && !this.state.menu,
       histOpen: this.state.hist,
-      toggleHist: () => this.setState({ tl: false, hist: !this.state.hist, view: this.state.hist ? 'today' : this.state.view }),
+      toggleHist: () => this.setState({ panel: null, hist: !this.state.hist, view: this.state.hist ? 'today' : this.state.view }),
       histLabel: this.state.hist ? 'Close past days' : 'Past days',
       dayBtns: this.days.map((dd, i) => ({ short: dd.short, label: 'Show ' + dd.label, color: this.byId[dd.ids[0]].color, ring: this.state.view !== 'today' && this.state.day === i ? '#EEF0FA' : '#2A3060', pick: () => this.setState({ view: this.state.view === 'compare' ? 'compare' : 'day', day: i, menu: null }) })).concat([{ short: 'Now', label: 'Show today', color: '#C3A6FF', ring: this.state.view === 'today' ? '#EEF0FA' : '#2A3060', pick: () => this.setState({ view: 'today' }) }]),
       compareLabel: this.state.view === 'compare' ? 'Stop comparing' : 'Compare with today',
@@ -857,9 +941,22 @@ class Component extends DCLogic {
       hoverHint: hf ? hf.form : 'to choose a feeling',
       hoverColor: hf ? hf.color : '#C3A6FF',
       countLabel: n === 0 ? 'Your galaxy is waiting' : n === 1 ? '1 feeling in today’s galaxy' : n + ' feelings in today’s galaxy',
-      tlOpen: this.state.tl,
-      toggleTl: () => this.setState({ tl: !this.state.tl, hist: false, menu: null }),
-      timeline: this.timelineVals(),
+      panel: this.state.panel,
+      byIdColor: Object.fromEntries(this.fs.map((f) => [f.id, f.color])),
+      byIdF: this.byId,
+      guideNote: this.guideNote || '',
+      openDay: () => this.setState({ panel: 'day', hist: false, menu: null }),
+      openStats: () => this.setState({ panel: 'stats', hist: false, menu: null }),
+      closePanel: () => this.setState({ panel: null }),
+      dayData: this.dayData(),
+      guide: this.state.guide,
+      guideQ: this.state.guide && this.state.guide.step < 3 ? this.guideQuestions()[this.state.guide.step] : null,
+      openGuide: () => this.openGuide(),
+      guideBack: () => this.guideBack(),
+      guideClose: () => this.setState({ guide: null }),
+      guideFinish: () => this.guideFinish(),
+      guideRestart: () => this.setState({ guide: { step: 0, a: {}, sel: [] } }),
+      guideCircle: () => this.setState({ guide: null, menu: { x: 195, y: 300, my: 300 }, hover: -1 }),
       bar: fs.filter((f) => counts[f.id]).map((f) => ({ color: f.color, n: counts[f.id] }))
     };
   }
@@ -882,43 +979,137 @@ class Component extends DCLogic {
   layer.addEventListener('click', (e) => V.kbOpen(e));
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const ui = document.getElementById('ui');
-  const hourMarks = (h) => [0, 6, 12, 18, 24].map((hr) => '<div class="abs" style="left:' + (hr / 24 * 100) + '%;top:' + h + 'px;width:30px;margin-left:-15px;text-align:center;font-size:9px;color:#6A72A8">' + (hr === 24 ? '24' : (hr < 10 ? '0' : '') + hr) + '</div>').join('');
-  function strip(T, height, dotR, maxLane) {
-    let s = '<div class="abs" style="left:0;right:0;top:' + (height / 2) + 'px;height:1px;background:linear-gradient(90deg,#1F2444,#3A4278,#1F2444)"></div>';
-    [6, 12, 18].forEach((hr) => { s += '<div class="abs" style="left:' + (hr / 24 * 100) + '%;top:' + (height / 2 - 3) + 'px;width:1px;height:7px;background:#3A4278"></div>'; });
-    s += '<div class="abs" style="left:' + (Math.min(1, T.nowPos) * 100) + '%;top:0;width:1.5px;height:' + height + 'px;background:rgba(195,166,255,.55)"></div>';
-    T.items.forEach((it) => {
-      if (it.pos == null) return;
-      const lane = Math.min(it.lane || 0, maxLane || 99), off = (lane % 2 ? 1 : -1) * Math.ceil(lane / 2) * (dotR * 2 + 1);
-      s += '<div class="abs" style="left:' + (it.pos * 100) + '%;top:' + (height / 2 + off - dotR) + 'px;width:' + (dotR * 2) + 'px;height:' + (dotR * 2) + 'px;margin-left:-' + dotR + 'px;border-radius:50%;background:' + it.color + ';box-shadow:0 0 ' + (dotR * 2) + 'px ' + it.color + '"></div>';
+  const pill = (act, label, extra) => '<button data-a="' + act + '" style="height:44px;padding:0 11px;border-radius:22px;border:1px solid #2A3060;background:#0D1020;color:#C3A6FF;font:500 13px system-ui,sans-serif;white-space:nowrap;flex-shrink:0;' + (extra || '') + '">' + label + '</button>';
+  const glow = (c, r) => '<span style="display:inline-block;flex-shrink:0;width:' + (r * 2) + 'px;height:' + (r * 2) + 'px;border-radius:50%;background:' + c + ';box-shadow:0 0 ' + (r * 2) + 'px ' + c + '"></span>';
+  const sectionTitle = (t) => '<div class="title" style="font-size:12px;letter-spacing:.2em;color:#9BA3C7;margin:22px 0 10px">' + t + '</div>';
+  // 24 hour columns, each one a stack of glowing cells, quarters named by part of day
+  function ribbon(D, W, H, cell, showParts) {
+    const cw = W / 24, step = cell + 2;
+    const maxN = Math.max(1, ...D.hours.map((x) => x.length));
+    const sc = Math.min(1, (H - 4) / (maxN * step));
+    let s = '<div style="position:relative;width:' + W + 'px;height:' + (H + (showParts ? 34 : 16)) + 'px">';
+    [0, 1, 2, 3].forEach((q) => { s += '<div class="abs" style="left:' + (q * W / 4) + 'px;top:0;width:' + (W / 4 - 2) + 'px;height:' + H + 'px;border-radius:8px;background:' + (q % 2 ? 'rgba(255,255,255,.025)' : 'rgba(255,255,255,.045)') + '"></div>'; });
+    s += '<div class="abs" style="left:' + (D.nowHour * cw) + 'px;top:0;width:' + cw + 'px;height:' + H + 'px;border-radius:4px;background:rgba(195,166,255,.12);border:1px solid rgba(195,166,255,.35);box-sizing:border-box"></div>';
+    D.hours.forEach((cols, hr) => {
+      cols.forEach((c, k) => {
+        const sz = Math.max(2, cell * sc);
+        s += '<div class="abs" style="left:' + (hr * cw + (cw - sz) / 2) + 'px;top:' + (H - 3 - (k + 1) * step * sc) + 'px;width:' + sz + 'px;height:' + sz + 'px;border-radius:50%;background:' + c + ';box-shadow:0 0 ' + (sz + 2) + 'px ' + c + '"></div>';
+      });
     });
-    return s;
+    [0, 6, 12, 18, 24].forEach((hr) => { s += '<div class="abs" style="left:' + Math.min(W - 30, Math.max(0, hr * cw - 15)) + 'px;top:' + (H + 3) + 'px;width:30px;text-align:' + (hr === 0 ? 'left' : hr === 24 ? 'right' : 'center') + ';font-size:9px;color:#6A72A8">' + (hr < 10 ? '0' : '') + hr + '</div>'; });
+    if (showParts) ['Night', 'Morning', 'Afternoon', 'Evening'].forEach((n, q) => { s += '<div class="abs" style="left:' + (q * W / 4) + 'px;top:' + (H + 17) + 'px;width:' + (W / 4) + 'px;text-align:center;font-size:11px;color:#B8BED8">' + n + '</div>'; });
+    return s + '</div>';
   }
-  function miniTimeline(T) {
-    return '<button data-a="toggleTl" aria-label="Open the timeline of your day" style="position:relative;display:block;width:100%;height:62px;border:0;padding:0;background:transparent;color:inherit;text-align:left">'
-      + '<div class="abs" style="left:0;right:0;top:0;display:flex;justify-content:space-between;font-size:11px;letter-spacing:.12em;color:#9BA3C7"><span>YOUR DAY</span><span style="color:#C3A6FF;letter-spacing:0">Open timeline ›</span></div>'
-      + '<div class="abs" style="left:0;right:0;top:20px;height:26px">' + strip(T, 26, 3.5, 1) + hourMarks(28) + '</div></button>';
+  function miniDay(D, n) {
+    return '<button data-a="openDay" aria-label="Open your day" style="position:relative;display:block;width:100%;height:66px;border:0;padding:0;background:transparent;color:inherit;text-align:left">'
+      + '<div class="abs" style="left:0;right:0;top:0;display:flex;justify-content:space-between;font-size:11px;letter-spacing:.12em;color:#9BA3C7"><span>TODAY · ' + esc(n) + '</span><span style="color:#C3A6FF;letter-spacing:0">Open your day ›</span></div>'
+      + '<div class="abs" style="left:0;top:18px">' + ribbon(D, 342, 30, 5, false) + '</div></button>';
   }
-  function timelinePanel(T) {
-    let h = '<div class="abs" style="inset:0;z-index:30;background:#05060E;display:flex;flex-direction:column;padding:44px 24px 28px;box-sizing:border-box;animation:ring-open .25s ease-out both">'
-      + '<div style="display:flex;justify-content:space-between;align-items:flex-start"><div><div class="title" style="font-size:13px;letter-spacing:.22em;color:#9BA3C7">YOUR DAY</div>'
-      + '<div class="title" style="font-size:26px;font-weight:700;margin-top:6px">' + esc(T.dateLabel) + '</div></div>'
-      + '<button data-a="toggleTl" aria-label="Close the timeline" style="width:44px;height:44px;border-radius:50%;border:1px solid #2A3060;background:#0D1020;color:#EEF0FA;font-size:20px;padding:0;flex-shrink:0">×</button></div>'
-      + '<div style="position:relative;height:96px;margin-top:22px">' + strip(T, 76, 6, 4) + hourMarks(80) + '</div>';
-    if (T.stats.length) {
-      h += '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px">' + T.stats.map((st) => '<div style="display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:14px;background:#0D1020;border:1px solid #1F2444;font-size:12px"><span style="width:8px;height:8px;border-radius:50%;background:' + st.color + ';box-shadow:0 0 8px ' + st.color + '"></span>' + esc(st.name) + ' <span style="color:#9BA3C7">' + st.n + '</span></div>').join('') + '</div>';
+  function panelShell(V, inner) {
+    const tab = (id, label, act) => '<button data-a="' + act + '" style="flex:1;height:38px;border-radius:19px;border:0;font:600 14px system-ui,sans-serif;background:' + (V.panel === id ? '#C3A6FF' : 'transparent') + ';color:' + (V.panel === id ? '#05060E' : '#B8BED8') + '">' + label + '</button>';
+    return '<div class="abs" style="inset:0;z-index:30;background:#05060E;display:flex;flex-direction:column;padding:40px 24px 0;box-sizing:border-box">'
+      + '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><div style="min-width:0"><div class="title" style="font-size:13px;letter-spacing:.22em;color:#9BA3C7">' + (V.panel === 'day' ? 'YOUR DAY' : 'YOUR FEELINGS IN NUMBERS') + '</div>'
+      + '<div class="title" style="font-size:22px;font-weight:700;margin-top:6px">' + esc(V.dayData.dateLabel) + '</div></div>'
+      + '<button data-a="closePanel" aria-label="Back to your galaxy" style="width:44px;height:44px;border-radius:50%;border:1px solid #2A3060;background:#0D1020;color:#EEF0FA;font-size:20px;padding:0;flex-shrink:0">×</button></div>'
+      + '<div style="display:flex;gap:4px;padding:4px;margin-top:16px;border-radius:23px;background:#0D1020;border:1px solid #1F2444">' + tab('day', 'Timeline', 'openDay') + tab('stats', 'Stats', 'openStats') + '</div>'
+      + '<div class="scroll" style="flex:1;margin-top:8px;padding-bottom:32px">' + inner + '</div></div>';
+  }
+  function entryRow(it) {
+    return '<div style="display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border-radius:14px;background:#0B0E1C;border:1px solid #1A1F3A;margin-bottom:8px">'
+      + '<div style="width:44px;font-size:14px;font-weight:600;color:#EEF0FA;font-variant-numeric:tabular-nums;padding-top:1px">' + esc(it.time || '—') + '</div>'
+      + '<div style="padding-top:4px">' + glow(it.color, 6) + '</div>'
+      + '<div style="flex:1;min-width:0"><div style="font-size:16px;font-weight:600;color:' + it.color + '">' + esc(it.name) + '</div>'
+      + '<div style="font-size:12px;color:#9BA3C7;margin-top:1px">' + esc(it.form) + '</div>'
+      + (it.note ? '<div style="font-size:13px;color:#DDE1F2;margin-top:6px;line-height:1.4;font-style:italic;word-wrap:break-word">“' + esc(it.note) + '”</div>' : '') + '</div></div>';
+  }
+  function dayPanel(V) {
+    const D = V.dayData;
+    let h = '<div style="font-size:14px;color:#B8BED8;margin:14px 0 12px">' + (D.total ? D.total + (D.total === 1 ? ' feeling' : ' feelings') + ', ' + D.kinds + (D.kinds === 1 ? ' kind' : ' different kinds') + '. Each glow is one feeling, placed in the hour you felt it.' : 'Nothing placed yet today.') + '</div>';
+    h += ribbon(D, 342, 90, 12, true);
+    if (!D.total) return h + '<div style="color:#9BA3C7;font-size:15px;line-height:1.5;margin-top:30px;text-align:center">Touch your galaxy to give your first feeling life.</div>';
+    D.parts.forEach((pt) => {
+      if (!pt.items.length) return;
+      h += '<div style="display:flex;justify-content:space-between;align-items:baseline;margin:22px 0 10px"><div class="title" style="font-size:16px;font-weight:700">' + pt.name + ' <span style="font-size:12px;color:#6A72A8;font-weight:500">' + pt.range + '</span></div>'
+        + '<div style="display:flex;gap:4px">' + pt.items.map((it) => glow(it.color, 4)).join('') + '</div></div>';
+      pt.items.forEach((it) => { h += entryRow(it); });
+    });
+    if (D.earlier.length) {
+      h += '<div class="title" style="font-size:16px;font-weight:700;margin:22px 0 4px">Earlier today</div><div style="font-size:12px;color:#6A72A8;margin-bottom:10px">Placed before the app saved times</div>';
+      D.earlier.forEach((it) => { h += entryRow(it); });
     }
-    h += '<div style="flex:1;overflow-y:auto;touch-action:pan-y;margin-top:18px;padding-right:4px">';
-    if (!T.items.length) h += '<div style="color:#9BA3C7;font-size:15px;line-height:1.5;margin-top:30px;text-align:center">Nothing yet today.<br>Touch your galaxy to give your first feeling life.</div>';
-    T.items.forEach((it, i) => {
-      const last = i === T.items.length - 1;
-      h += '<div style="display:flex;gap:14px;align-items:stretch">'
-        + '<div style="width:48px;text-align:right;font-size:13px;color:#B8BED8;padding-top:2px;font-variant-numeric:tabular-nums">' + esc(it.time) + '</div>'
-        + '<div style="position:relative;width:14px;flex-shrink:0"><div style="position:absolute;left:1px;top:4px;width:12px;height:12px;border-radius:50%;background:' + it.color + ';box-shadow:0 0 12px ' + it.color + '"></div>'
-        + (last ? '' : '<div style="position:absolute;left:6.5px;top:20px;bottom:-4px;width:1px;background:#2A3060"></div>') + '</div>'
-        + '<div style="padding-bottom:18px"><div style="font-size:16px;font-weight:600;color:' + it.color + '">' + esc(it.name) + '</div><div style="font-size:12px;color:#9BA3C7;margin-top:2px">' + esc(it.form) + '</div></div></div>';
+    return h;
+  }
+  function statsPanel(V) {
+    const D = V.dayData;
+    const tile = (big, small, color) => '<div style="flex:1;padding:12px;border-radius:16px;background:#0B0E1C;border:1px solid #1A1F3A;min-width:0"><div class="title" style="font-size:22px;font-weight:700;color:' + (color || '#EEF0FA') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + big + '</div><div style="font-size:11px;color:#9BA3C7;margin-top:2px">' + small + '</div></div>';
+    const top = D.stats[0];
+    let h = '<div style="display:flex;gap:8px;margin-top:14px">' + tile(D.total, 'feelings today') + tile(D.kinds, 'different kinds') + tile(top ? '<span style="font-size:' + (top.name.length > 5 ? 15 : 20) + 'px">' + esc(top.name) + '</span>' : '—', 'most present', top ? top.color : null) + '</div>';
+    h += sectionTitle("TODAY'S MIX");
+    if (!D.stats.length) h += '<div style="color:#9BA3C7;font-size:14px">Your mix appears once you place a feeling.</div>';
+    const max = Math.max(1, ...D.stats.map((x) => x.n));
+    D.stats.forEach((st) => {
+      h += '<div style="display:flex;align-items:center;gap:10px;margin-bottom:9px"><div style="width:84px;font-size:13px;color:' + st.color + ';font-weight:600">' + esc(st.name) + '</div>'
+        + '<div style="flex:1;height:10px;border-radius:5px;background:#12162A"><div style="width:' + (st.n / max * 100) + '%;height:100%;border-radius:5px;background:' + st.color + ';box-shadow:0 0 10px ' + st.color + '88"></div></div>'
+        + '<div style="width:56px;text-align:right;font-size:13px;color:#B8BED8;font-variant-numeric:tabular-nums">' + st.n + ' · ' + Math.round(st.n / D.total * 100) + '%</div></div>';
     });
-    return h + '</div></div>';
+    h += sectionTitle('THROUGH THE DAY');
+    const pmax = Math.max(1, ...D.parts.map((p) => p.items.length));
+    D.parts.forEach((pt) => {
+      h += '<div style="display:flex;align-items:center;gap:10px;margin-bottom:9px"><div style="width:84px;font-size:13px;color:#DDE1F2">' + pt.name + '</div>'
+        + '<div style="flex:1;height:14px;display:flex;gap:2px">' + (pt.items.length ? pt.items.map((it) => '<div style="flex:0 0 ' + (100 / pmax) + '%;max-width:calc(' + (100 / pmax) + '% - 2px);border-radius:4px;background:' + it.color + '"></div>').join('') : '<div style="font-size:12px;color:#4A5180">quiet</div>') + '</div>'
+        + '<div style="width:24px;text-align:right;font-size:13px;color:#B8BED8">' + pt.items.length + '</div></div>';
+    });
+    h += sectionTitle('THIS WEEK');
+    const wmax = Math.max(1, ...D.week.map((w) => w.ids.length));
+    h += '<div style="display:flex;gap:6px;align-items:flex-end;height:120px;padding:8px;border-radius:16px;background:#0B0E1C;border:1px solid #1A1F3A">';
+    D.week.forEach((w) => {
+      h += '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end"><div style="display:flex;flex-direction:column-reverse;gap:2px;width:100%;opacity:' + (w.example ? 0.45 : 1) + '">'
+        + w.ids.map((id) => '<div style="height:' + Math.max(3, Math.floor(80 / wmax) - 2) + 'px;border-radius:3px;background:' + V.byIdColor[id] + '"></div>').join('') + '</div>'
+        + '<div style="font-size:10px;color:' + (w.short === 'Today' ? '#C3A6FF' : '#9BA3C7') + '">' + esc(w.short) + '</div></div>';
+    });
+    h += '</div>';
+    if (D.weekStats.length) h += '<div style="font-size:13px;color:#B8BED8;margin-top:10px">Most present this week: <span style="color:' + D.weekStats[0].color + ';font-weight:600">' + esc(D.weekStats[0].name) + '</span>, ' + D.weekStats[0].n + ' times.</div>';
+    if (D.anyExample) h += '<div style="font-size:11px;color:#6A72A8;margin-top:6px">Faded days are example galaxies from before you started. They fill in with your own days.</div>';
+    if (D.together.length) {
+      h += sectionTitle('OFTEN TOGETHER');
+      D.together.forEach((c) => { h += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:14px">' + glow(c.a.color, 5) + glow(c.b.color, 5) + '<span style="color:#DDE1F2">' + esc(c.a.name) + ' and ' + esc(c.b.name) + '</span><span style="color:#6A72A8;margin-left:auto">' + c.n + ' of 7 days</span></div>'; });
+    }
+    h += '<div style="font-size:12px;color:#6A72A8;margin-top:24px;line-height:1.5">Every feeling counts the same here. Nothing is scored as good or bad.</div>';
+    return h;
+  }
+  function guidePanel(V) {
+    const g = V.guide;
+    let h = '<div class="abs" style="inset:0;z-index:40;background:radial-gradient(circle at 50% 40%,#151A3A,#05060E 70%);display:flex;flex-direction:column;padding:40px 24px 28px;box-sizing:border-box">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center"><button data-a="guideBack" aria-label="Back" style="width:44px;height:44px;border-radius:50%;border:1px solid #2A3060;background:#0D1020;color:#EEF0FA;font-size:18px;padding:0">‹</button>'
+      + '<div style="display:flex;gap:6px">' + [0, 1, 2, 3].map((i) => '<span style="width:' + (i === g.step ? 18 : 6) + 'px;height:6px;border-radius:3px;background:' + (i <= g.step ? '#C3A6FF' : '#2A3060') + '"></span>').join('') + '</div>'
+      + '<button data-a="guideClose" aria-label="Close" style="width:44px;height:44px;border-radius:50%;border:1px solid #2A3060;background:#0D1020;color:#EEF0FA;font-size:20px;padding:0">×</button></div>';
+    if (g.step < 3) {
+      const Q = V.guideQ;
+      h += '<div style="margin-top:56px"><div class="title" style="font-size:13px;letter-spacing:.22em;color:#9BA3C7">' + (g.step === 0 ? 'NOT EVERY FEELING HAS A NAME' : 'QUESTION ' + (g.step + 1) + ' OF 3') + '</div>'
+        + '<div class="title" style="font-size:28px;font-weight:700;line-height:1.2;margin-top:10px">' + esc(Q.q) + '</div></div>'
+        + '<div style="display:flex;flex-direction:column;gap:10px;margin-top:32px">'
+        + Q.opts.map((o, i) => '<button data-g="' + i + '" style="height:56px;border-radius:18px;border:1px solid #2A3060;background:rgba(13,16,32,.9);color:#EEF0FA;font:500 17px system-ui,sans-serif;text-align:left;padding:0 20px">' + esc(o[0]) + '</button>').join('') + '</div>'
+        + (g.step === 0 ? '<div style="font-size:13px;color:#9BA3C7;margin-top:24px;line-height:1.5">Three short questions. There are no wrong answers.</div>' : '');
+      return h + '</div>';
+    }
+    h += '<div style="margin-top:28px"><div class="title" style="font-size:13px;letter-spacing:.22em;color:#9BA3C7">THESE BEINGS MAY CARRY IT</div>'
+      + '<div style="font-size:14px;color:#B8BED8;margin-top:8px;line-height:1.45">Choose one or more. Mixed feelings live well together.</div></div>'
+      + '<div style="display:flex;flex-direction:column;gap:8px;margin-top:16px">';
+    g.res.forEach((id, i) => {
+      const f = V.byIdF[id], on = g.sel.indexOf(id) >= 0;
+      h += '<button data-gsel="' + id + '" style="display:flex;align-items:center;gap:14px;padding:8px 14px 8px 8px;border-radius:18px;border:1.5px solid ' + (on ? f.color : '#2A3060') + ';background:' + (on ? f.color + '1F' : 'rgba(13,16,32,.9)') + ';color:#EEF0FA;text-align:left;box-shadow:' + (on ? '0 0 18px ' + f.color + '55' : 'none') + '">'
+        + '<canvas data-gcv="' + i + '" style="width:64px;height:64px;flex-shrink:0;border-radius:14px;background:#05060E;pointer-events:none"></canvas>'
+        + '<div style="flex:1"><div style="font-size:17px;font-weight:600;color:' + f.color + '">' + esc(f.name) + '</div><div style="font-size:12px;color:#9BA3C7;margin-top:2px">' + esc(f.form) + ' · ' + esc(f.motion) + '</div></div>'
+        + '<div style="width:22px;height:22px;border-radius:50%;border:1.5px solid ' + (on ? f.color : '#4A5180') + ';background:' + (on ? f.color : 'transparent') + ';color:#05060E;font-size:14px;line-height:20px;text-align:center">' + (on ? '✓' : '') + '</div></button>';
+    });
+    h += '</div><label for="gnote" style="font-size:13px;color:#9BA3C7;margin-top:18px">Describe it in your own words (optional)</label>'
+      + '<textarea id="gnote" maxlength="280" rows="3" placeholder="What is it like? What brought it?" style="margin-top:8px;border-radius:14px;border:1px solid #2A3060;background:#0B0E1C;color:#EEF0FA;font:15px system-ui,sans-serif;padding:12px;resize:none;outline:none">' + esc(V.guideNote) + '</textarea>'
+      + '<div style="flex:1"></div>'
+      + '<button data-a="guideFinish" ' + (g.sel.length ? '' : 'disabled ') + 'style="height:54px;border-radius:27px;border:0;background:' + (g.sel.length ? '#C3A6FF' : '#2A3060') + ';color:#05060E;font:700 16px system-ui,sans-serif">' + (g.sel.length > 1 ? 'Give them life' : 'Give it life') + '</button>'
+      + '<div style="display:flex;justify-content:space-between;margin-top:10px">'
+      + '<button data-a="guideRestart" style="height:40px;border:0;background:transparent;color:#C3A6FF;font:500 14px system-ui,sans-serif;padding:0">Ask me again</button>'
+      + '<button data-a="guideCircle" style="height:40px;border:0;background:transparent;color:#C3A6FF;font:500 14px system-ui,sans-serif;padding:0">See all 16</button></div>';
+    return h + '</div>';
   }
   function render() {
     V = app.renderVals();
@@ -950,7 +1141,8 @@ class Component extends DCLogic {
         + '<div class="abs" style="inset:132px;border-radius:50%;border:2px solid transparent;border-top-color:' + V.hoverColor + ';border-right-color:' + V.hoverColor + ';animation:spin 2.4s linear infinite"></div></div>'
         + '<div class="abs" style="left:-54px;top:-20px;width:108px;display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none">'
         + '<div class="title" style="font-size:15px;font-weight:700;color:' + V.hoverColor + ';white-space:nowrap">' + esc(V.hoverName) + '</div>'
-        + '<div style="font-size:10px;color:#9BA3C7;white-space:nowrap">' + esc(V.hoverHint) + '</div></div>';
+        + '<div style="font-size:10px;color:#9BA3C7;white-space:nowrap">' + esc(V.hoverHint) + '</div></div>'
+        + (V.hoverName === 'Slide or tap' ? '<button data-a="openGuide" style="position:absolute;left:-44px;top:20px;width:88px;height:28px;border-radius:14px;border:1px solid rgba(195,166,255,.6);background:rgba(13,16,32,.9);color:#C3A6FF;font:600 11px system-ui,sans-serif;padding:0;z-index:2">Not sure?</button>' : '');
       V.opts.forEach((o, i) => {
         h += '<div class="abs" style="left:' + o.left + 'px;top:' + o.top + 'px;width:64px;display:flex;flex-direction:column;align-items:center;gap:2px;animation:opt-pop .28s ease-out ' + o.delay + 's both">'
           + '<button data-opt="' + i + '" aria-label="' + esc(o.name) + '" style="width:48px;height:48px;border-radius:50%;border:1.5px solid ' + o.color + ';background:#070913;padding:0;overflow:hidden;box-shadow:0 0 ' + o.glowSize + 'px ' + o.glow + ';transform:scale(' + o.scale + ');transition:transform .12s,box-shadow .12s">'
@@ -974,11 +1166,11 @@ class Component extends DCLogic {
         + '<button data-a="toggleMute" aria-label="' + esc(V.muteLabel) + '" style="width:44px;height:44px;border-radius:50%;border:1px solid #2A3060;background:#0D1020;color:#EEF0FA;display:flex;align-items:center;justify-content:center;padding:0;flex-shrink:0"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"></path>' + spk + '</svg></button>'
         + '<label for="vol" style="font-size:13px;color:#9BA3C7">Volume</label>'
         + '<input id="vol" type="range" min="0" max="100" value="' + V.volPct + '" style="flex:1;accent-color:#C3A6FF;height:44px;margin:0"></div>'
-        + '<div style="display:flex;justify-content:space-between;align-items:center"><div style="font-size:15px;color:#B8BED8">' + esc(V.countLabel) + '</div>'
-        + '<button data-a="toggleHist" style="height:44px;padding:0 14px;border-radius:22px;border:1px solid #2A3060;background:#0D1020;color:#C3A6FF;font:500 14px system-ui,sans-serif">' + esc(V.histLabel) + '</button></div>'
-        + miniTimeline(V.timeline) + '</div>';
+        + '<div style="display:flex;gap:8px;align-items:center">' + pill('openDay', 'Your day') + pill('openStats', 'Stats') + pill('openGuide', 'Not sure?') + '<div style="flex:1"></div>' + pill('toggleHist', esc(V.histLabel === 'Past days' ? 'Past days' : 'Close')) + '</div>'
+        + miniDay(V.dayData, V.countLabel.replace('in today’s galaxy', '').replace('Your galaxy is waiting', 'nothing yet')) + '</div>';
     }
-    if (V.tlOpen && V.galaxyUi) h += timelinePanel(V.timeline);
+    if (V.panel && V.galaxyUi) h += panelShell(V, V.panel === 'day' ? dayPanel(V) : statsPanel(V));
+    if (V.guide) h += guidePanel(V);
     const vol = document.getElementById('vol');
     const keepVol = vol && document.activeElement === vol;
     if (keepVol) return;
@@ -987,13 +1179,20 @@ class Component extends DCLogic {
     ui.querySelectorAll('[data-opt]').forEach((el) => el.addEventListener('click', () => V.opts[+el.dataset.opt].pick()));
     ui.querySelectorAll('[data-day]').forEach((el) => el.addEventListener('click', () => V.dayBtns[+el.dataset.day].pick()));
     ui.querySelectorAll('[data-cv]').forEach((el) => V.opts[+el.dataset.cv].ref(el));
+    ui.querySelectorAll('[data-g]').forEach((el) => el.addEventListener('click', () => { if (performance.now() >= (app.swallowUntil || 0)) app.guideAnswer(V.guideQ.opts[+el.dataset.g][1]); }));
+    ui.querySelectorAll('[data-gsel]').forEach((el) => el.addEventListener('click', () => app.guideToggle(el.dataset.gsel)));
+    app.guideCv = {};
+    ui.querySelectorAll('[data-gcv]').forEach((el) => { app.guideCv[+el.dataset.gcv] = el; });
+    const gn = document.getElementById('gnote');
+    if (gn) gn.addEventListener('input', () => { app.guideNote = gn.value; });
     const v2 = document.getElementById('vol');
     if (v2) { v2.addEventListener('input', (e) => V.setVol(e)); v2.addEventListener('change', () => render()); }
   }
   window.__render = render;
   window.appBack = function () {
     if (app.state.zoom) { app.exitTrip(); return true; }
-    if (app.state.tl) { app.setState({ tl: false }); return true; }
+    if (app.state.guide) { app.guideBack(); return true; }
+    if (app.state.panel) { app.setState({ panel: null }); return true; }
     if (app.state.menu) { app.setState({ menu: null, hover: -1 }); return true; }
     if (app.state.hist || app.state.view !== 'today') { app.setState({ hist: false, view: 'today' }); return true; }
     return false;
