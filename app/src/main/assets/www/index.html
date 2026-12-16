@@ -378,7 +378,7 @@ class Component extends DCLogic {
     this.fs = this.feelings();
     this.byId = {};
     this.fs.forEach((f, i) => { f.idx = i; this.byId[f.id] = f; });
-    this.state = { count: 0, menu: null, hover: -1, zoom: null, vol: 0.8, muted: false, view: 'today', day: 5, hist: false };
+    this.state = { tl: false, count: 0, menu: null, hover: -1, zoom: null, vol: 0.8, muted: false, view: 'today', day: 5, hist: false };
     this.trips = [12, 8, 6, 10, 7, 9, 12, 16, 6, 5, 8, 7, 10, 6, 9, 8];
     this.sim = [];
     this.buildDays();
@@ -402,6 +402,7 @@ class Component extends DCLogic {
   componentDidMount() {
     window.addEventListener('pointermove', this.onMove);
     window.addEventListener('pointerup', this.onUp);
+    window.addEventListener('pointercancel', this.onUp);
     this.last = performance.now() / 1000;
     const loop = () => {
       const t = performance.now() / 1000;
@@ -479,6 +480,7 @@ class Component extends DCLogic {
     if (!this.drag) return;
     const moved = this.drag.moved;
     this.drag = null;
+    this.swallowUntil = performance.now() + 450;
     if (moved && this.state.menu) {
       const h = this.hitOption(this.layerPoint(e));
       if (h >= 0) this.pick(this.fs[h]); else this.setState({ hover: -1 });
@@ -491,7 +493,7 @@ class Component extends DCLogic {
     const x = m.x, y = m.y + 120;
     const dx = this.CX - x, dy = this.CY - y, len = Math.max(1, Math.hypot(dx, dy));
     const kick = 90 + Math.random() * 60;
-    this.sim.push({ f, t: performance.now() / 1000, x, y, sx: x, sy: y, vx: (-dy / len) * kick, vy: (dx / len) * kick, hist: [], depth: 1, arrived: false, seed: this.sim.length + 1 });
+    this.sim.push({ f, at: Date.now(), t: performance.now() / 1000, x, y, sx: x, sy: y, vx: (-dy / len) * kick, vy: (dx / len) * kick, hist: [], depth: 1, arrived: false, seed: this.sim.length + 1 });
     this.setState({ menu: null, hover: -1, count: this.sim.length });
     this.saveToday();
     this.computeConstellations();
@@ -612,13 +614,14 @@ class Component extends DCLogic {
     this.constellations = out.slice(0, 4);
   }
   saveToday() {
-    try { localStorage.setItem('artyassine:' + this.dayKey(0), JSON.stringify(this.sim.map((d) => d.f.id))); } catch (err) { }
+    try { localStorage.setItem('artyassine:' + this.dayKey(0), JSON.stringify(this.sim.map((d) => (d.at ? { id: d.f.id, at: d.at } : d.f.id)))); } catch (err) { }
   }
   loadToday() {
     let ids = [];
     try { ids = JSON.parse(localStorage.getItem('artyassine:' + this.dayKey(0)) || '[]'); } catch (err) { ids = []; }
-    ids.filter((id) => this.byId[id]).forEach((id, k) => {
-      this.sim.push({ f: this.byId[id], t: -1000, x: this.CX, y: this.CY, sx: this.CX, sy: this.CY, vx: 0, vy: 0, hist: [], depth: 0, arrived: true, seed: k + 1, restored: true });
+    ids.map((e) => (typeof e === 'string' ? { id: e, at: 0 } : e)).filter((e) => e && this.byId[e.id]).forEach((e, k) => {
+      const id = e.id;
+      this.sim.push({ f: this.byId[id], at: e.at || 0, t: -1000, x: this.CX, y: this.CY, sx: this.CX, sy: this.CY, vx: 0, vy: 0, hist: [], depth: 0, arrived: true, seed: k + 1, restored: true });
     });
     if (this.sim.length) {
       this.step(performance.now() / 1000, 0, this.sim);
@@ -765,6 +768,23 @@ class Component extends DCLogic {
       });
     }
   }
+  timelineVals() {
+    const day0 = new Date(); day0.setHours(0, 0, 0, 0);
+    const start = day0.getTime(), now = Date.now();
+    const pad = (n) => (n < 10 ? '0' : '') + n;
+    const items = this.sim.map((d, i) => ({ d, i })).sort((a, b) => (a.d.at || 0) - (b.d.at || 0) || a.i - b.i).map(({ d }) => {
+      const known = d.at && d.at >= start;
+      const dt = new Date(d.at || 0);
+      return { name: d.f.name, color: d.f.color, form: d.f.form, time: known ? pad(dt.getHours()) + ':' + pad(dt.getMinutes()) : 'earlier', pos: known ? (d.at - start) / 864e5 : null };
+    });
+    const counts = {};
+    this.sim.forEach((d) => { counts[d.f.id] = (counts[d.f.id] || 0) + 1; });
+    const stats = this.fs.filter((f) => counts[f.id]).map((f) => ({ name: f.name, color: f.color, n: counts[f.id] })).sort((a, b) => b.n - a.n);
+    // stack dots that sit close together on the strip
+    const placed = [];
+    items.forEach((it) => { if (it.pos == null) return; let lane = 0; while (placed.some((q) => q.lane === lane && Math.abs(q.pos - it.pos) < 0.012)) lane++; it.lane = lane; placed.push(it); });
+    return { items, stats, nowPos: (now - start) / 864e5, dateLabel: new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) };
+  }
   renderVals() {
     const fs = this.fs;
     const { menu, hover } = this.state;
@@ -778,6 +798,7 @@ class Component extends DCLogic {
       this.openAt(p);
     };
     const kbOpen = (e) => {
+      if (e.detail !== 0 && performance.now() < (this.swallowUntil || 0)) return;
       if (this.pendingZoom) { const d = this.pendingZoom; this.pendingZoom = null; this.enterTrip(d); return; }
       if (this.state.menu || this.state.zoom || this.state.view !== 'today') return;
       const p = this.layer ? this.layerPoint(e) : { x: 195, y: 300 };
@@ -785,7 +806,8 @@ class Component extends DCLogic {
       if (b) { this.enterTrip(b); return; }
       if (e.detail === 0) this.openAt({ x: 195, y: 300 });
     };
-    const closeMenu = () => { this.play([['pluck', 440, 0, 0.4, 0.03]]); this.setState({ menu: null, hover: -1 }); };
+    const closeMenu = () => {
+      if (performance.now() < (this.swallowUntil || 0)) return; this.play([['pluck', 440, 0, 0.4, 0.03]]); this.setState({ menu: null, hover: -1 }); };
     const opts = fs.map((f, i) => {
       const outer = i >= 8, R = outer ? 152 : 84;
       const a = (-90 + (i % 8) * 45 + (outer ? 22.5 : 0)) * Math.PI / 180;
@@ -795,7 +817,7 @@ class Component extends DCLogic {
         glow: on ? f.color : f.color + '55', glowSize: on ? 26 : 12, scale: on ? 1.25 : 1,
         labelColor: on ? f.color : '#EEF0FA',
         left: Math.round(Math.cos(a) * R - 32), top: Math.round(Math.sin(a) * R - 24), delay: ((outer ? 0.1 : 0) + (i % 8) * 0.02).toFixed(3),
-        pick: () => this.pick(f)
+        pick: () => { if (performance.now() >= (this.swallowUntil || 0)) this.pick(f); }
       };
     });
     const hf = hover >= 0 ? fs[hover] : null;
@@ -811,7 +833,7 @@ class Component extends DCLogic {
       constCaption: this.constellations.length ? 'Constellation: ' + this.byId[this.constellations[0].a].name + ' and ' + this.byId[this.constellations[0].b].name + ', together on ' + this.constellations[0].n + ' of 7 days' : '',
       hasConst: this.constellations.length > 0 && !this.state.menu,
       histOpen: this.state.hist,
-      toggleHist: () => this.setState({ hist: !this.state.hist, view: this.state.hist ? 'today' : this.state.view }),
+      toggleHist: () => this.setState({ tl: false, hist: !this.state.hist, view: this.state.hist ? 'today' : this.state.view }),
       histLabel: this.state.hist ? 'Close past days' : 'Past days',
       dayBtns: this.days.map((dd, i) => ({ short: dd.short, label: 'Show ' + dd.label, color: this.byId[dd.ids[0]].color, ring: this.state.view !== 'today' && this.state.day === i ? '#EEF0FA' : '#2A3060', pick: () => this.setState({ view: this.state.view === 'compare' ? 'compare' : 'day', day: i, menu: null }) })).concat([{ short: 'Now', label: 'Show today', color: '#C3A6FF', ring: this.state.view === 'today' ? '#EEF0FA' : '#2A3060', pick: () => this.setState({ view: 'today' }) }]),
       compareLabel: this.state.view === 'compare' ? 'Stop comparing' : 'Compare with today',
@@ -835,6 +857,9 @@ class Component extends DCLogic {
       hoverHint: hf ? hf.form : 'to choose a feeling',
       hoverColor: hf ? hf.color : '#C3A6FF',
       countLabel: n === 0 ? 'Your galaxy is waiting' : n === 1 ? '1 feeling in today’s galaxy' : n + ' feelings in today’s galaxy',
+      tlOpen: this.state.tl,
+      toggleTl: () => this.setState({ tl: !this.state.tl, hist: false, menu: null }),
+      timeline: this.timelineVals(),
       bar: fs.filter((f) => counts[f.id]).map((f) => ({ color: f.color, n: counts[f.id] }))
     };
   }
@@ -857,6 +882,44 @@ class Component extends DCLogic {
   layer.addEventListener('click', (e) => V.kbOpen(e));
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const ui = document.getElementById('ui');
+  const hourMarks = (h) => [0, 6, 12, 18, 24].map((hr) => '<div class="abs" style="left:' + (hr / 24 * 100) + '%;top:' + h + 'px;width:30px;margin-left:-15px;text-align:center;font-size:9px;color:#6A72A8">' + (hr === 24 ? '24' : (hr < 10 ? '0' : '') + hr) + '</div>').join('');
+  function strip(T, height, dotR, maxLane) {
+    let s = '<div class="abs" style="left:0;right:0;top:' + (height / 2) + 'px;height:1px;background:linear-gradient(90deg,#1F2444,#3A4278,#1F2444)"></div>';
+    [6, 12, 18].forEach((hr) => { s += '<div class="abs" style="left:' + (hr / 24 * 100) + '%;top:' + (height / 2 - 3) + 'px;width:1px;height:7px;background:#3A4278"></div>'; });
+    s += '<div class="abs" style="left:' + (Math.min(1, T.nowPos) * 100) + '%;top:0;width:1.5px;height:' + height + 'px;background:rgba(195,166,255,.55)"></div>';
+    T.items.forEach((it) => {
+      if (it.pos == null) return;
+      const lane = Math.min(it.lane || 0, maxLane || 99), off = (lane % 2 ? 1 : -1) * Math.ceil(lane / 2) * (dotR * 2 + 1);
+      s += '<div class="abs" style="left:' + (it.pos * 100) + '%;top:' + (height / 2 + off - dotR) + 'px;width:' + (dotR * 2) + 'px;height:' + (dotR * 2) + 'px;margin-left:-' + dotR + 'px;border-radius:50%;background:' + it.color + ';box-shadow:0 0 ' + (dotR * 2) + 'px ' + it.color + '"></div>';
+    });
+    return s;
+  }
+  function miniTimeline(T) {
+    return '<button data-a="toggleTl" aria-label="Open the timeline of your day" style="position:relative;display:block;width:100%;height:62px;border:0;padding:0;background:transparent;color:inherit;text-align:left">'
+      + '<div class="abs" style="left:0;right:0;top:0;display:flex;justify-content:space-between;font-size:11px;letter-spacing:.12em;color:#9BA3C7"><span>YOUR DAY</span><span style="color:#C3A6FF;letter-spacing:0">Open timeline ›</span></div>'
+      + '<div class="abs" style="left:0;right:0;top:20px;height:26px">' + strip(T, 26, 3.5, 1) + hourMarks(28) + '</div></button>';
+  }
+  function timelinePanel(T) {
+    let h = '<div class="abs" style="inset:0;z-index:30;background:#05060E;display:flex;flex-direction:column;padding:44px 24px 28px;box-sizing:border-box;animation:ring-open .25s ease-out both">'
+      + '<div style="display:flex;justify-content:space-between;align-items:flex-start"><div><div class="title" style="font-size:13px;letter-spacing:.22em;color:#9BA3C7">YOUR DAY</div>'
+      + '<div class="title" style="font-size:26px;font-weight:700;margin-top:6px">' + esc(T.dateLabel) + '</div></div>'
+      + '<button data-a="toggleTl" aria-label="Close the timeline" style="width:44px;height:44px;border-radius:50%;border:1px solid #2A3060;background:#0D1020;color:#EEF0FA;font-size:20px;padding:0;flex-shrink:0">×</button></div>'
+      + '<div style="position:relative;height:96px;margin-top:22px">' + strip(T, 76, 6, 4) + hourMarks(80) + '</div>';
+    if (T.stats.length) {
+      h += '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px">' + T.stats.map((st) => '<div style="display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:14px;background:#0D1020;border:1px solid #1F2444;font-size:12px"><span style="width:8px;height:8px;border-radius:50%;background:' + st.color + ';box-shadow:0 0 8px ' + st.color + '"></span>' + esc(st.name) + ' <span style="color:#9BA3C7">' + st.n + '</span></div>').join('') + '</div>';
+    }
+    h += '<div style="flex:1;overflow-y:auto;touch-action:pan-y;margin-top:18px;padding-right:4px">';
+    if (!T.items.length) h += '<div style="color:#9BA3C7;font-size:15px;line-height:1.5;margin-top:30px;text-align:center">Nothing yet today.<br>Touch your galaxy to give your first feeling life.</div>';
+    T.items.forEach((it, i) => {
+      const last = i === T.items.length - 1;
+      h += '<div style="display:flex;gap:14px;align-items:stretch">'
+        + '<div style="width:48px;text-align:right;font-size:13px;color:#B8BED8;padding-top:2px;font-variant-numeric:tabular-nums">' + esc(it.time) + '</div>'
+        + '<div style="position:relative;width:14px;flex-shrink:0"><div style="position:absolute;left:1px;top:4px;width:12px;height:12px;border-radius:50%;background:' + it.color + ';box-shadow:0 0 12px ' + it.color + '"></div>'
+        + (last ? '' : '<div style="position:absolute;left:6.5px;top:20px;bottom:-4px;width:1px;background:#2A3060"></div>') + '</div>'
+        + '<div style="padding-bottom:18px"><div style="font-size:16px;font-weight:600;color:' + it.color + '">' + esc(it.name) + '</div><div style="font-size:12px;color:#9BA3C7;margin-top:2px">' + esc(it.form) + '</div></div></div>';
+    });
+    return h + '</div></div>';
+  }
   function render() {
     V = app.renderVals();
     let h = '';
@@ -874,7 +937,7 @@ class Component extends DCLogic {
         + '<div style="font-size:14px;text-shadow:0 1px 8px #000">' + esc(V.tripForm) + '</div></div>'
         + '<div class="abs" style="left:0;right:0;bottom:40px;text-align:center;font-size:14px;text-shadow:0 1px 8px #000;pointer-events:none;z-index:21">Falling deeper forever. Tap to return to your galaxy</div>';
     }
-    if (V.zoomHint) h += '<div class="abs" style="left:0;right:0;top:664px;text-align:center;font-size:13px;color:#C3A6FF;pointer-events:none">Tap a glowing being to zoom inside it</div>';
+    if (V.zoomHint) h += '<div class="abs" style="left:0;right:0;top:590px;text-align:center;font-size:13px;color:#C3A6FF;pointer-events:none">Tap a glowing being to zoom inside it</div>';
     if (V.empty) h += '<div class="abs" style="left:0;right:0;top:560px;display:flex;flex-direction:column;align-items:center;gap:12px;pointer-events:none"><div style="width:40px;height:40px;border-radius:50%;border:1px solid #6A72A8;animation:ping 2s ease-out infinite"></div><div style="font-size:15px;color:#B8BED8">Touch anywhere to give a feeling life</div></div>';
     if (V.menuOpen) {
       h += '<div class="abs" style="left:0;top:120px;width:390px;height:604px">'
@@ -913,9 +976,9 @@ class Component extends DCLogic {
         + '<input id="vol" type="range" min="0" max="100" value="' + V.volPct + '" style="flex:1;accent-color:#C3A6FF;height:44px;margin:0"></div>'
         + '<div style="display:flex;justify-content:space-between;align-items:center"><div style="font-size:15px;color:#B8BED8">' + esc(V.countLabel) + '</div>'
         + '<button data-a="toggleHist" style="height:44px;padding:0 14px;border-radius:22px;border:1px solid #2A3060;background:#0D1020;color:#C3A6FF;font:500 14px system-ui,sans-serif">' + esc(V.histLabel) + '</button></div>'
-        + '<div style="height:8px;border-radius:4px;background:#161A30;display:flex;overflow:hidden">'
-        + V.bar.map((b) => '<div style="flex:' + b.n + ' 1 0px;background:' + b.color + '"></div>').join('') + '</div></div>';
+        + miniTimeline(V.timeline) + '</div>';
     }
+    if (V.tlOpen && V.galaxyUi) h += timelinePanel(V.timeline);
     const vol = document.getElementById('vol');
     const keepVol = vol && document.activeElement === vol;
     if (keepVol) return;
@@ -930,6 +993,7 @@ class Component extends DCLogic {
   window.__render = render;
   window.appBack = function () {
     if (app.state.zoom) { app.exitTrip(); return true; }
+    if (app.state.tl) { app.setState({ tl: false }); return true; }
     if (app.state.menu) { app.setState({ menu: null, hover: -1 }); return true; }
     if (app.state.hist || app.state.view !== 'today') { app.setState({ hist: false, view: 'today' }); return true; }
     return false;
